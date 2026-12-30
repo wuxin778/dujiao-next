@@ -93,6 +93,19 @@ func TestResellerOperationsServiceFinanceFormatsCurrencyRows(t *testing.T) {
 var _ resellercontract.OperationsStore = operationsStoreStub{}
 
 
+func TestPlatformProfitResponseHidesContributionWhenRefundCostAllocationIsUnknown(t *testing.T) {
+	svc := NewOperationsService(operationsStoreStub{profit: []resellercontract.PlatformProfitCurrencyRow{
+		{Currency: "USD", OrdersTotal: 1, PaidOrders: 1, GrossPaidAmount: decimal.RequireFromString("100"), RefundedAmount: decimal.RequireFromString("20"), ProductCostAmount: decimal.RequireFromString("40"), ProductCostCoveredOrders: 1, GatewayFeeAmount: decimal.RequireFromString("2")},
+	}})
+	resp, err := svc.GetPlatformProfit(context.Background(), reportingdomain.Query{Range: "today", Timezone: "UTC"})
+	if err != nil { t.Fatalf("GetPlatformProfit: %v", err) }
+	if len(resp.CurrencyRows) != 1 { t.Fatalf("want one currency row, got %+v", resp.CurrencyRows) }
+	row := resp.CurrencyRows[0]
+	if row.ContributionComplete || row.ContributionAmount != nil {
+		t.Fatalf("refund without line-level cost allocation must not publish contribution: %+v", row)
+	}
+}
+
 func TestPlatformProfitResponseHidesContributionWhenCoverageIsIncomplete(t *testing.T) {
 	svc := NewOperationsService(operationsStoreStub{profit: []resellercontract.PlatformProfitCurrencyRow{
 		{Currency: "usd", OrdersTotal: 2, PaidOrders: 2, GrossPaidAmount: decimal.RequireFromString("100"), RefundedAmount: decimal.RequireFromString("5"), ProductCostAmount: decimal.RequireFromString("40"), ProductCostCoveredOrders: 1, ProductCostUnknownOrders: 1, GatewayFeeAmount: decimal.RequireFromString("2"), ResellerMarginAmount: decimal.RequireFromString("10")},
