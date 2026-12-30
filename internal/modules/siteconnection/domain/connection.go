@@ -26,7 +26,8 @@ type Connection struct {
 	PriceMarkupPercent decimal.Decimal `gorm:"type:decimal(10,4);not null;default:0" json:"price_markup_percent"`   // 加价百分比，如 100 = +100%（翻倍）
 	PriceRoundingMode  string          `gorm:"type:varchar(20);not null;default:'none'" json:"price_rounding_mode"` // none / ceil_int / ceil_tenth
 	CategoryMarkups    jsonmap.JSON    `gorm:"type:json" json:"category_markups"`                                   // 按上游分类设置的加价百分比 {上游分类ID: 百分比}，未配置的分类回落到 PriceMarkupPercent；子分类继承父分类
-	AutoSyncPrice      bool            `gorm:"not null;default:false" json:"auto_sync_price"`                       // 同步时自动更新本地价格
+	AutoSyncPrice      bool            `gorm:"not null;default:false" json:"auto_sync_price"`                       // 同步时自动更新本地售价
+	AutoSyncCostPrice  bool            `gorm:"not null;default:false" json:"auto_sync_cost_price"`                  // 同步时仅更新本地成本价，不覆盖零售价
 	CreatedAt          time.Time       `gorm:"index" json:"created_at"`
 	UpdatedAt          time.Time       `gorm:"index" json:"updated_at"`
 	DeletedAt          *time.Time      `gorm:"index" json:"-"`
