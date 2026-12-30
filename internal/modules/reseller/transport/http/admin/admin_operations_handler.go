@@ -17,6 +17,7 @@ import (
 type AdminOperationsService interface {
 	GetOverview(ctx context.Context, input reportingdomain.Query) (*resellermodule.OperationsOverviewResponse, error)
 	GetFinance(ctx context.Context, input reportingdomain.Query) (*resellermodule.OperationsFinanceResponse, error)
+	GetPlatformProfit(ctx context.Context, input reportingdomain.Query) (*resellermodule.PlatformProfitResponse, error)
 }
 
 // AdminOperationsHandler 处理后台分销运营看板请求。
@@ -46,6 +47,18 @@ func (h *AdminOperationsHandler) GetOverview(c *gin.Context) {
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.dashboard_fetch_failed", err)
 		return
+	}
+	response.Success(c, data)
+}
+
+// GetPlatformProfit 管理端全平台只读利润聚合。
+func (h *AdminOperationsHandler) GetPlatformProfit(c *gin.Context) {
+	input, err := reportinghttp.ParseQuery(c)
+	if err != nil { ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err); return }
+	data, err := h.service.GetPlatformProfit(c.Request.Context(), input)
+	if err != nil {
+		if errors.Is(err, reportingdomain.ErrRangeInvalid) { ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil); return }
+		ginutil.RespondError(c, response.CodeInternal, "error.dashboard_fetch_failed", err); return
 	}
 	response.Success(c, data)
 }
