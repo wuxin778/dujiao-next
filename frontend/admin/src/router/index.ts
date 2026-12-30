@@ -238,6 +238,12 @@ const routes = [
         meta: { permission: 'GET:/admin/finance/profit/overview' },
       },
       {
+        path: 'finance/profit/products',
+        name: 'product-profit-ranking',
+        component: () => import('@/views/admin/ProductProfitRanking.vue'),
+        meta: { permission: 'GET:/admin/finance/profit/products' },
+      },
+      {
         path: 'resellers/operations',
         name: 'resellers-operations',
         component: () => import('@/views/admin/ResellerOperationsDashboard.vue'),
