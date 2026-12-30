@@ -2,6 +2,7 @@ package upstreamhttp
 
 import (
 	"testing"
+	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -21,5 +22,22 @@ func TestComputeSKUStockUsesRemainingManualStockWithoutSubtractingLockedAgain(t 
 	}
 	if status != constants.ProductStockStatusLowStock {
 		t.Fatalf("upstream API threshold should classify quantity 5 as low_stock, got %q", status)
+	}
+}
+
+
+func TestIsFreshUpstreamStock(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	fresh := now.Add(-5 * time.Minute)
+	stale := now.Add(-11 * time.Minute)
+
+	if !isFreshUpstreamStock(&fresh, now) {
+		t.Fatal("expected stock synced 5 minutes ago to be fresh")
+	}
+	if isFreshUpstreamStock(&stale, now) {
+		t.Fatal("expected stock synced 11 minutes ago to be stale")
+	}
+	if isFreshUpstreamStock(nil, now) {
+		t.Fatal("expected missing stock timestamp to be stale")
 	}
 }
