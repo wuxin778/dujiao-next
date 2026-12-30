@@ -28,6 +28,10 @@ func (s operationsServiceStub) GetFinance(ctx context.Context, input reportingdo
 	return s.finance, s.err
 }
 
+func (s operationsServiceStub) GetPlatformProfit(ctx context.Context, input reportingdomain.Query) (*resellermodule.PlatformProfitResponse, error) {
+	return &resellermodule.PlatformProfitResponse{}, s.err
+}
+
 func TestAdminOperationsHandlerOverview(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewAdminOperationsHandler(operationsServiceStub{
