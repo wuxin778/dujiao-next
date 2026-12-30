@@ -232,6 +232,12 @@ const routes = [
         meta: { permission: 'GET:/admin/affiliates/withdraws' },
       },
       {
+        path: 'finance/profit',
+        name: 'platform-profit',
+        component: () => import('@/views/admin/PlatformProfit.vue'),
+        meta: { permission: 'GET:/admin/finance/profit/overview' },
+      },
+      {
         path: 'resellers/operations',
         name: 'resellers-operations',
         component: () => import('@/views/admin/ResellerOperationsDashboard.vue'),
