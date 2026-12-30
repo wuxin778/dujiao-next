@@ -42,7 +42,7 @@ func (s *Service) RetryManual(id uint) error {
 	logger.Infow("procurement_manual_retry",
 		"procurement_order_id", procOrder.ID,
 		"previous_status", procOrder.Status,
-		"operator_confirmed_supplier_absence", procOrder.Status == constants.ProcurementStatusNeedsReview,
+		"manual_review_retry", procOrder.Status == constants.ProcurementStatusNeedsReview,
 	)
 
 	if s.queue != nil {
