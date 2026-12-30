@@ -375,6 +375,12 @@ const navGroups = computed<NavGroup[]>(() => {
       icon: Users,
       items: [
         {
+          label: '平台利润总览',
+          to: '/finance/profit',
+          icon: BadgeDollarSign,
+          permission: 'GET:/admin/finance/profit/overview',
+        },
+        {
           label: t('admin.navItems.resellerOperations'),
           to: '/resellers/operations',
           icon: LayoutDashboard,
