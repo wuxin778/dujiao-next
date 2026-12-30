@@ -108,3 +108,5 @@ These are code-presence findings from the current repository. They are not a cla
 - Displays currency-separated paid orders, revenue, refunds, historical product costs and coverage, payment-fee estimates and unknown counts, reseller margin, and contribution only when the backend marks coverage complete.
 - This is a first presentation layer, not an accounting statement. Tax, FX, staffing, fulfillment overhead and other operating expenses remain outside the contribution figure.
 - Frontend build/type-check and browser verification remain required before release.
+
+- Tightened platform contribution reporting: if a currency row contains refunds, contribution remains null until line-level refund allocation and corresponding cost reversal are supported. Added an application test for this safety gate.
