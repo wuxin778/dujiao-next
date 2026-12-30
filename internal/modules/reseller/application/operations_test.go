@@ -16,6 +16,7 @@ type operationsStoreStub struct {
 	overview resellercontract.OperationsOverviewRow
 	finance  resellercontract.OperationsFinanceRowSet
 	profit []resellercontract.PlatformProfitCurrencyRow
+	productRanking []resellercontract.ProductProfitRankingRow
 }
 
 func (s operationsStoreStub) GetOverview(startAt, endAt time.Time) (resellercontract.OperationsOverviewRow, error) {
@@ -28,6 +29,10 @@ func (s operationsStoreStub) GetFinance(startAt, endAt time.Time) (resellercontr
 
 func (s operationsStoreStub) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.PlatformProfitCurrencyRow, error) {
 	return s.profit, nil
+}
+
+func (s operationsStoreStub) GetProductProfitRanking(startAt, endAt time.Time, limit int) ([]resellercontract.ProductProfitRankingRow, error) {
+	return s.productRanking, nil
 }
 
 func TestResellerOperationsServiceOverviewBuildsAlertsAndFormatsAverage(t *testing.T) {
@@ -116,4 +121,17 @@ func TestPlatformProfitResponseHidesContributionWhenCoverageIsIncomplete(t *test
 	if len(resp.CurrencyRows) != 2 { t.Fatalf("want two currency rows, got %+v", resp.CurrencyRows) }
 	if resp.CurrencyRows[0].Currency != "USD" || resp.CurrencyRows[0].ContributionComplete || resp.CurrencyRows[0].ContributionAmount != nil { t.Fatalf("incomplete contribution must be hidden: %+v", resp.CurrencyRows[0]) }
 	if resp.CurrencyRows[1].Currency != "EUR" || !resp.CurrencyRows[1].ContributionComplete || resp.CurrencyRows[1].ContributionAmount == nil || *resp.CurrencyRows[1].ContributionAmount != "29.00" { t.Fatalf("unexpected complete contribution: %+v", resp.CurrencyRows[1]) }
+}
+
+
+func TestProductProfitRankingHidesProfitWhenCostIsUnknown(t *testing.T) {
+	svc := NewOperationsService(operationsStoreStub{productRanking: []resellercontract.ProductProfitRankingRow{
+		{ProductID: 12, SKUID: 3, Currency: "usd", Orders: 4, Quantity: 7, GrossRevenue: decimal.RequireFromString("70"), ProductCost: decimal.RequireFromString("20"), GrossProfit: decimal.RequireFromString("50"), UnknownCostLines: 1},
+		{ProductID: 13, SKUID: 0, Currency: "eur", Orders: 2, Quantity: 2, GrossRevenue: decimal.RequireFromString("30"), ProductCost: decimal.RequireFromString("10"), GrossProfit: decimal.RequireFromString("20")},
+	}})
+	resp, err := svc.GetProductProfitRanking(context.Background(), reportingdomain.Query{Range: "today", Timezone: "UTC"}, 10)
+	if err != nil { t.Fatalf("GetProductProfitRanking: %v", err) }
+	if len(resp.Items) != 2 { t.Fatalf("want two ranking rows, got %+v", resp.Items) }
+	if resp.Items[0].ProfitComplete || resp.Items[0].GrossProfit != nil { t.Fatalf("unknown cost must hide gross profit: %+v", resp.Items[0]) }
+	if !resp.Items[1].ProfitComplete || resp.Items[1].GrossProfit == nil || *resp.Items[1].GrossProfit != "20.00" { t.Fatalf("complete row should expose gross profit: %+v", resp.Items[1]) }
 }
