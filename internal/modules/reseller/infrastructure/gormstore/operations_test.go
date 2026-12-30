@@ -5,6 +5,7 @@ import (
 	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 
@@ -156,4 +157,52 @@ func TestResellerOperationsRepositoryFinanceSplitsPeriodAndCurrentCurrencyRows(t
 	if current.PendingWithdrawCount != 1 || !current.PendingWithdrawAmount.Equal(decimal.RequireFromString("8.00")) || !current.AvailableBalance.Equal(decimal.RequireFromString("26.00")) {
 		t.Fatalf("unexpected current money row: %+v", current)
 	}
+}
+
+
+func TestPlatformProfitUsesPaidMainSiteOrdersAndHistoricalCostSnapshots(t *testing.T) {
+	db := openResellerAccountingRepoTestDB(t)
+	if err := db.AutoMigrate(&orderdomain.OrderItem{}); err != nil { t.Fatalf("migrate order items: %v", err) }
+	repo := New(db)
+	now := time.Now().UTC()
+	order := orderdomain.Order{
+		OrderNo: "PLATFORM-PROFIT-1", Status: constants.OrderStatusPaid, Currency: "USD",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("10.00")),
+		OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("10.00")),
+		RefundedAmount: money.FromDecimal(decimal.RequireFromString("1.00")),
+		PaidAt: &now, CreatedAt: now,
+	}
+	if err := db.Create(&order).Error; err != nil { t.Fatalf("create order: %v", err) }
+	item := orderdomain.OrderItem{OrderID: order.ID, ProductID: 1, SKUID: 1, CostPrice: money.FromDecimal(decimal.RequireFromString("5.00")), Quantity: 2}
+	if err := db.Create(&item).Error; err != nil { t.Fatalf("create item: %v", err) }
+	payment := paymentdomain.Payment{OrderID: order.ID, ChannelID: 1, ProviderType: "official", ChannelType: "alipay", InteractionMode: "qr", Amount: money.FromDecimal(decimal.RequireFromString("10.00")), FeeAmount: money.FromDecimal(decimal.RequireFromString("0.50")), FeePolicy: constants.PaymentFeePolicyMerchantAbsorbed, Currency: "USD", Status: constants.PaymentStatusSuccess, PaidAt: &now}
+	if err := db.Create(&payment).Error; err != nil { t.Fatalf("create payment: %v", err) }
+
+	rows, err := repo.GetPlatformProfit(now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil { t.Fatalf("GetPlatformProfit: %v", err) }
+	if len(rows) != 1 { t.Fatalf("want one currency row, got %+v", rows) }
+	row := rows[0]
+	if row.Currency != "USD" || row.OrdersTotal != 1 || row.PaidOrders != 1 { t.Fatalf("unexpected order totals: %+v", row) }
+	if !row.GrossPaidAmount.Equal(decimal.RequireFromString("10.00")) || !row.RefundedAmount.Equal(decimal.RequireFromString("1.00")) { t.Fatalf("unexpected revenue/refund: %+v", row) }
+	if !row.ProductCostAmount.Equal(decimal.RequireFromString("10.00")) || row.ProductCostCoveredOrders != 1 || row.ProductCostUnknownOrders != 0 { t.Fatalf("unexpected cost coverage: %+v", row) }
+	if !row.GatewayFeeAmount.Equal(decimal.RequireFromString("0.50")) || row.GatewayFeeUnknownOrders != 0 { t.Fatalf("unexpected payment fee: %+v", row) }
+}
+
+func TestPlatformProfitTreatsMissingCostAndDuplicateSuccessfulPaymentsAsUnknown(t *testing.T) {
+	db := openResellerAccountingRepoTestDB(t)
+	if err := db.AutoMigrate(&orderdomain.OrderItem{}); err != nil { t.Fatalf("migrate order items: %v", err) }
+	repo := New(db)
+	now := time.Now().UTC()
+	order := orderdomain.Order{OrderNo: "PLATFORM-PROFIT-UNKNOWN", Status: constants.OrderStatusPaid, Currency: "EUR", TotalAmount: money.FromDecimal(decimal.RequireFromString("20")), OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("20")), PaidAt: &now, CreatedAt: now}
+	if err := db.Create(&order).Error; err != nil { t.Fatalf("create order: %v", err) }
+	item := orderdomain.OrderItem{OrderID: order.ID, ProductID: 2, SKUID: 2, Quantity: 1}
+	if err := db.Create(&item).Error; err != nil { t.Fatalf("create item: %v", err) }
+	for i := 0; i < 2; i++ {
+		payment := paymentdomain.Payment{OrderID: order.ID, ChannelID: uint(i+1), ProviderType: "official", ChannelType: "alipay", InteractionMode: "qr", Amount: money.FromDecimal(decimal.RequireFromString("20")), FeeAmount: money.FromDecimal(decimal.RequireFromString("0.20")), FeePolicy: constants.PaymentFeePolicyMerchantAbsorbed, Currency: "EUR", Status: constants.PaymentStatusSuccess, PaidAt: &now}
+		if err := db.Create(&payment).Error; err != nil { t.Fatalf("create payment: %v", err) }
+	}
+	rows, err := repo.GetPlatformProfit(now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil { t.Fatalf("GetPlatformProfit: %v", err) }
+	if len(rows) != 1 { t.Fatalf("want one currency row, got %+v", rows) }
+	if rows[0].ProductCostUnknownOrders != 1 || rows[0].GatewayFeeUnknownOrders != 1 { t.Fatalf("unknowns must be surfaced, got %+v", rows[0]) }
 }
