@@ -70,3 +70,11 @@ These are code-presence findings from the current repository. They are not a cla
 4. Run manual fulfilment pilot with synthetic/test orders.
 5. Validate financial reconciliation.
 6. Owner acceptance before any production DNS, payment or supplier enablement.
+
+
+## Finance and profitability reporting foundation
+
+- Added `docs/lingxu/FINANCE-PROFIT-MODEL.md` to map the existing order, order-item, payment, procurement, reseller and affiliate financial sources.
+- The proposed platform report is read-only and currency-separated. It distinguishes paid revenue, refund amount, snapshot product cost, gateway fee, contribution before channel commissions, reseller margin and affiliate commission.
+- Missing historical cost snapshots are unknown, never zero-cost goods. Parent/child orders and superseded payment attempts must not be double-counted.
+- Net profit remains undefined until tax, FX, fulfillment overhead, chargeback and commission timing policies are agreed. No financial ledger posting or checkout behavior changes in this phase.
