@@ -40,7 +40,7 @@ These are code-presence findings from the current repository. They are not a cla
 8. When an upstream purchase request ends in a transport error or an unclassified supplier response, park it in `needs_review`; do not auto-retry or roll back the local customer order. Automatic retries are limited to explicit safe-to-retry supplier codes (rate limiting / temporary unavailability). An operator must verify the supplier portal before using the manual retry action.
 
 ### P1 — financial truth and customer operations
-1. Preserve supplier cost and Lingxu retail price as separate values. Upstream price sync must never overwrite Lingxu retail price.
+1. Preserve supplier cost and Lingxu retail price as separate values. Added an independent `auto_sync_cost_price` connection option: with retail auto-sync disabled, supplier sync updates converted cost only and leaves the manually managed local retail price untouched. Automatic markup reapplication is also gated by retail auto-sync; explicit manual reapply remains an operator action.
 2. Capture cost, currency, FX rate, payment fee, discount, refund, compensation and fulfilment labor cost per order.
 3. Reconcile supplier procurement orders against local orders and refund records.
 4. Add exception queues for stale quotes, unknown supplier results, partial delivery, failed fulfilment and refund disputes.
@@ -55,7 +55,7 @@ These are code-presence findings from the current repository. They are not a cla
 ## Acceptance criteria
 - Recharge regression suite passes unchanged.
 - No changes to recharge/wallet/payment files in this phase.
-- Supplier price sync cannot mutate retail price.
+- With retail auto-sync disabled, supplier price sync and cost-only sync cannot mutate retail price.
 - Unknown or stale supplier stock is not sellable.
 - Duplicate procurement request is idempotent.
 - Unknown upstream result is routed to manual review and does not trigger automatic duplicate purchase.
