@@ -267,7 +267,7 @@ const buildCategoryMarkups = () => {
 // 否则只改名称/密钥也会把手动调过的售价全部覆盖。
 let pricingSnapshot = ''
 const pricingKey = (p: ReturnType<typeof buildPayload>) =>
-  JSON.stringify([p.exchange_rate, p.price_markup_percent, p.price_rounding_mode, p.category_markups])
+  JSON.stringify([p.auto_sync_price, p.exchange_rate, p.price_markup_percent, p.price_rounding_mode, p.category_markups])
 
 const handleSubmit = async () => {
   if (!validate({ ...form } as Record<string, unknown>)) return
@@ -286,7 +286,7 @@ const handleSubmit = async () => {
     // 保存时后端只按本地已知分类 ID 重算，继承父分类、分类未配置和分类 ID 还是 0 的
     // 旧映射会被跳过。这里补一次完整重算（会拉分类树），否则页面显示成功但价格没变。
     const pricingChanged = !isEditing.value || pricingKey(payload) !== pricingSnapshot
-    if (savedId && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
+    if (savedId && payload.auto_sync_price && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
       try {
         const res = await adminAPI.reapplyConnectionMarkup(savedId)
         const count = (res.data?.data as { updated_products?: number } | undefined)?.updated_products ?? 0
