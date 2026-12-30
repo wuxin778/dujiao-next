@@ -358,7 +358,6 @@ func isNonRetryableErrorCode(code string) bool {
 		"invalid_request": true,
 		"unauthorized": true,
 		"forbidden": true,
-		"duplicate_order": true,
 		"product_out_of_stock": true,
 	}
 	return nonRetryable[strings.ToLower(strings.TrimSpace(code))]
