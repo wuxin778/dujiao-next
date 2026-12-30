@@ -1,0 +1,71 @@
+# Lingxu AI Commerce implementation plan
+
+Status: active customization branch; based on upstream `main`.
+Branch: `lingxu-commerce-custom`.
+
+## Product decision
+Build Lingxu AI as a long-lived digital-services commerce platform on Dujiao-Next. Do not replace the upstream core wholesale and do not fork the same capability into duplicate modules. Reuse proven upstream modules, then add only the Lingxu-specific gaps.
+
+## Explicit scope lock: existing recharge business is frozen
+This project must not change the current recharge/subscription product flow in this phase. In particular, do not alter:
+- recharge/wallet top-up flows or recharge product catalogue;
+- existing payment creation, callback, capture, refund, or gateway adapters;
+- existing user-facing recharge screens, order creation semantics, pricing or fulfilment;
+- existing API paths and response contracts used by recharge flows.
+
+Any future change touching those areas requires a separate proposal, isolated tests and explicit owner approval. New procurement and analytics work must be additive and must not intercept or rewrite recharge orders.
+
+## Verified capabilities already present upstream
+Avoid rebuilding these:
+- Supplier/site connections, upstream product/SKU mappings and catalogue import.
+- Procurement order lifecycle, upstream payload inspection, retry/cancel operations.
+- Manual and automatic fulfilment primitives, order risk controls and refund records.
+- Dashboard KPIs, sales/profit trend, product ranking and inventory alerts.
+- Wholesale/reseller pricing, affiliate attribution/commission/withdrawals.
+- Order-level cost snapshots and refund-aware profit calculation.
+- Payment provider adapters (present in code; not enabled or configured for Lingxu).
+
+These are code-presence findings from the current repository. They are not a claim that Lingxu production settings, supplier credentials, payment accounts or server deployment are configured.
+
+## Lingxu-specific implementation priorities
+
+### P0 — safe operational foundation
+1. Create a dedicated Lingxu configuration and branding layer without modifying upstream recharge semantics.
+2. Establish staging environment, separate database and separate secrets.
+3. Define product classification: subscription, API credit, software/service, training/consulting.
+4. Define supplier contract and product mapping rules: supplier product/SKU IDs, currency, quote timestamp, stock freshness, minimum order, refund policy and delivery mode.
+5. Enforce zero available stock when supplier stock is unknown, stale or unmapped.
+6. Define procurement idempotency and uncertain-result handling: timeout -> `needs_review`; never blindly submit a second purchase.
+7. Record operator, timestamps and evidence for manual fulfilment.
+
+### P1 — financial truth and customer operations
+1. Preserve supplier cost and Lingxu retail price as separate values. Upstream price sync must never overwrite Lingxu retail price.
+2. Capture cost, currency, FX rate, payment fee, discount, refund, compensation and fulfilment labor cost per order.
+3. Reconcile supplier procurement orders against local orders and refund records.
+4. Add exception queues for stale quotes, unknown supplier results, partial delivery, failed fulfilment and refund disputes.
+5. Track customer source, first purchase, repeat purchase and support outcome, using only consented/necessary data.
+
+### P2 — platform growth
+1. Configure reseller/affiliate policies only after margin and refund rules are tested.
+2. Add service SKUs for AI setup, training, workflow consulting and website deployment. These are service orders, not disguised subscription credentials.
+3. Add management reports for contribution margin, supplier reliability, repeat purchase, refund rate and channel CAC.
+4. Add supplier adapters only with written authorization, documented API, sandbox credentials and a defined support/refund SLA.
+
+## Acceptance criteria
+- Recharge regression suite passes unchanged.
+- No changes to recharge/wallet/payment files in this phase.
+- Supplier price sync cannot mutate retail price.
+- Unknown or stale supplier stock is not sellable.
+- Duplicate procurement request is idempotent.
+- Unknown upstream result is routed to manual review and does not trigger automatic duplicate purchase.
+- Each delivered order has operator/system attribution and a traceable delivery record.
+- Profit reporting reconciles gross revenue, discounts, cost, payment fees, refunds and compensation without double-counting.
+- Staging backup and restore rehearsal succeeds before production cutover.
+
+## Release gates
+1. Code review and tests on this branch.
+2. Deploy only to isolated staging with a new database.
+3. Import catalogue as draft/zero-stock first.
+4. Run manual fulfilment pilot with synthetic/test orders.
+5. Validate financial reconciliation.
+6. Owner acceptance before any production DNS, payment or supplier enablement.
