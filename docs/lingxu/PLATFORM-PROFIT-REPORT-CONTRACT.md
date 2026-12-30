@@ -75,3 +75,8 @@ Suggested currency row:
 ## Out of scope
 
 No changes to checkout, order pricing, product/SKU cost synchronization, payment callbacks, wallet, recharge, refund execution, reseller settlement, affiliate settlement, procurement retry behavior or production data.
+
+
+## Payment-fee interpretation
+
+The current `payments.fee_amount` is a creation-time fee-policy snapshot, not a processor settlement statement. The API therefore exposes it as `payment_fee_estimate_amount`, not an audited gateway expense. Only `merchant_absorbed` is included as an estimated platform payment cost. `customer_surcharge`, `legacy_customer_surcharge`, and `none` are not subtracted as platform costs. Multiple effective successful attempts, non-empty payment exception codes, missing attempts, or payment/order currency mismatches increment `payment_fee_unknown_orders`. Actual processor settlement fees require settlement/reconciliation data before the report can claim audited net profit.
