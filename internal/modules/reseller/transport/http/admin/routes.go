@@ -57,6 +57,7 @@ func RegisterOperationsOverviewRoutes(admin gin.IRoutes, handler *AdminOperation
 func RegisterOperationsProfitRoutes(admin gin.IRoutes, handler *AdminOperationsHandler) {
 	if admin == nil || handler == nil { panic("reseller admin operations profit routes: required dependency is nil") }
 	admin.GET("/finance/profit/overview", handler.GetPlatformProfit)
+	admin.GET("/finance/profit/products", handler.GetProductProfitRanking)
 }
 
 func RegisterOperationsFinanceRoutes(admin gin.IRoutes, handler *AdminOperationsHandler) {
