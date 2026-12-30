@@ -504,6 +504,8 @@ export const adminAPI = {
   payAffiliateWithdraw: (id: number) => api.post(`/admin/affiliates/withdraws/${id}/pay`, {}),
   getPlatformProfitOverview: (params?: Record<string, unknown>) =>
     api.get('/admin/finance/profit/overview', { params }),
+  getProductProfitRanking: (params?: Record<string, unknown>) =>
+    api.get('/admin/finance/profit/products', { params }),
   getResellerOperationsOverview: (params?: Record<string, unknown>) =>
     api.get('/admin/resellers/operations/overview', { params }),
   getResellerOperationsFinance: (params?: Record<string, unknown>) =>
