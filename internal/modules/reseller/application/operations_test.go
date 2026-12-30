@@ -25,6 +25,10 @@ func (s operationsStoreStub) GetFinance(startAt, endAt time.Time) (resellercontr
 	return s.finance, nil
 }
 
+func (s operationsStoreStub) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.PlatformProfitCurrencyRow, error) {
+	return []resellercontract.PlatformProfitCurrencyRow{}, nil
+}
+
 func TestResellerOperationsServiceOverviewBuildsAlertsAndFormatsAverage(t *testing.T) {
 	svc := NewOperationsService(operationsStoreStub{
 		overview: resellercontract.OperationsOverviewRow{
