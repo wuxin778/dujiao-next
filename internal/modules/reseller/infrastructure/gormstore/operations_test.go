@@ -8,6 +8,7 @@ import (
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/money"
@@ -257,5 +258,49 @@ func TestPlatformProfitCountsParentOrderOnceAndIncludesChildItemCosts(t *testing
 	}
 	if !row.ProductCostAmount.Equal(decimal.RequireFromString("10.00")) || row.ProductCostCoveredOrders != 1 {
 		t.Fatalf("child item historical cost must roll up to parent: %+v", row)
+	}
+}
+
+
+func TestProductProfitRankingAggregatesParentChildItemsAndFlagsUnknownCost(t *testing.T) {
+	db := openResellerAccountingRepoTestDB(t)
+	if err := db.AutoMigrate(&orderdomain.OrderItem{}); err != nil {
+		t.Fatalf("migrate order items: %v", err)
+	}
+	repo := New(db)
+	now := time.Now().UTC()
+	parent := orderdomain.Order{
+		OrderNo: "PRODUCT-RANK-PARENT", Status: constants.OrderStatusPaid, Currency: "USD",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("50")),
+		OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("50")),
+		PaidAt: &now, CreatedAt: now,
+	}
+	if err := db.Create(&parent).Error; err != nil { t.Fatalf("create parent: %v", err) }
+	child := orderdomain.Order{
+		OrderNo: "PRODUCT-RANK-CHILD", ParentID: &parent.ID, Status: constants.OrderStatusPaid, Currency: "USD",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("50")),
+		OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("50")),
+		PaidAt: &now, CreatedAt: now,
+	}
+	if err := db.Create(&child).Error; err != nil { t.Fatalf("create child: %v", err) }
+	items := []orderdomain.OrderItem{
+		{OrderID: child.ID, ProductID: 21, SKUID: 4, TotalPrice: money.FromDecimal(decimal.RequireFromString("30")), CostPrice: money.FromDecimal(decimal.RequireFromString("8")), Quantity: 2},
+		{OrderID: child.ID, ProductID: 22, SKUID: 0, TotalPrice: money.FromDecimal(decimal.RequireFromString("20")), CostPrice: money.FromDecimal(decimal.Zero), Quantity: 1},
+	}
+	for i := range items {
+		if err := db.Create(&items[i]).Error; err != nil { t.Fatalf("create item: %v", err) }
+	}
+	rows, err := repo.GetProductProfitRanking(now.Add(-time.Hour), now.Add(time.Hour), 10)
+	if err != nil { t.Fatalf("GetProductProfitRanking: %v", err) }
+	if len(rows) != 2 { t.Fatalf("want two product rows, got %+v", rows) }
+	byProduct := map[uint]resellercontract.ProductProfitRankingRow{}
+	for _, row := range rows { byProduct[row.ProductID] = row }
+	known := byProduct[21]
+	if known.Orders != 1 || known.Quantity != 2 || !known.GrossRevenue.Equal(decimal.RequireFromString("30")) || !known.ProductCost.Equal(decimal.RequireFromString("16")) || !known.GrossProfit.Equal(decimal.RequireFromString("14")) || known.UnknownCostLines != 0 {
+		t.Fatalf("unexpected known product ranking row: %+v", known)
+	}
+	unknown := byProduct[22]
+	if unknown.Orders != 1 || unknown.UnknownCostLines != 1 || !unknown.GrossRevenue.Equal(decimal.RequireFromString("20")) {
+		t.Fatalf("unexpected unknown-cost product ranking row: %+v", unknown)
 	}
 }
