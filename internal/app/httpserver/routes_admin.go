@@ -147,6 +147,7 @@ func registerAdminRoutes(
 	resellertransport.RegisterSiteConfigRoutes(authorized, adminResellerSiteConfigHandler)
 	resellertransport.RegisterProductSettingRoutes(authorized, adminResellerProductSettingHandler)
 	resellertransport.RegisterOperationsFinanceRoutes(paymentProtected, adminResellerOperationsHandler)
+	resellertransport.RegisterOperationsProfitRoutes(paymentProtected, adminResellerOperationsHandler)
 	resellertransport.RegisterFinanceRoutes(paymentProtected, adminResellerFinanceHandler)
 
 	// 权限管理
