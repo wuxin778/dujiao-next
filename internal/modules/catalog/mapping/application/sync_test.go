@@ -187,6 +187,43 @@ func TestSyncProductStillMarksInactiveWhenCategoryTreeUnavailable(t *testing.T) 
 	}
 }
 
+// 成本价独立同步时必须保留运营设置的本地零售价。
+func TestSyncProductCostOnlyDoesNotOverwriteRetailPrice(t *testing.T) {
+	conn := &siteconnectiondomain.Connection{
+		ID: 1, ExchangeRate: decimal.NewFromInt(2),
+		AutoSyncPrice: false, AutoSyncCostPrice: true,
+	}
+	mapping := &mappingdomain.Mapping{ID: 1, ConnectionID: 1, LocalProductID: 10, UpstreamProductID: 20}
+	adapter := failingCategoryAdapter{product: &upstream.UpstreamProduct{
+		ID: 20, IsActive: true,
+		SKUs: []upstream.UpstreamSKU{{ID: 99, SKUCode: "EXISTING", PriceAmount: "10", IsActive: true}},
+	}}
+	skus := &recordingSKURepo{}
+	skuMappings := &recordingSKUMappingRepo{items: []mappingdomain.SKUMapping{{
+		ID: 1, ProductMappingID: 1, LocalSKUID: 1, UpstreamSKUID: 99,
+		UpstreamIsActive: true, UpstreamStock: 8,
+	}}}
+	svc := &Service{
+		mappings: staticMappingRepo{mapping: mapping},
+		connections: staticConnectionProvider{conn: conn, adapter: adapter},
+		products: staticProductRepo{}, skus: skus, skuMappings: skuMappings,
+	}
+
+	if err := svc.SyncProduct(1); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+	if len(skus.updates) != 1 {
+		t.Fatalf("expected one existing SKU update, got %d", len(skus.updates))
+	}
+	updated := skus.updates[0]
+	if got := updated.PriceAmount.String(); got != "100.00" {
+		t.Fatalf("retail price changed to %s, want preserved 100.00", got)
+	}
+	if got := updated.CostPriceAmount.String(); got != "20.00" {
+		t.Fatalf("cost price = %s, want converted upstream cost 20.00", got)
+	}
+}
+
 // 关闭「自动同步价格」时，上游新增的 SKU 仍要按父分类的加价建出来，
 // 不能按连接默认加价（这里是 0%）写成一个错价的已上架 SKU。
 func TestSyncProductNewSKUUsesParentCategoryMarkupWhenAutoSyncDisabled(t *testing.T) {
@@ -268,10 +305,15 @@ func (r *creatingSKURepo) GetByID(_ uint) (*productdomain.ProductSKU, error) {
 // recordingSKUMappingRepo 接受新映射写入，不关心内容。
 type recordingSKUMappingRepo struct {
 	mappingcontract.SKUMappingRepository
+	items []mappingdomain.SKUMapping
 }
 
 func (r *recordingSKUMappingRepo) ListByProductMapping(_ uint) ([]mappingdomain.SKUMapping, error) {
-	return nil, nil
+	return r.items, nil
+}
+
+func (r *recordingSKUMappingRepo) Update(_ *mappingdomain.SKUMapping) error {
+	return nil
 }
 
 func (r *recordingSKUMappingRepo) Create(_ *mappingdomain.SKUMapping) error {
