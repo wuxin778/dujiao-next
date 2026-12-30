@@ -1,0 +1,2 @@
+product_name,category,product_type,sku_code,supplier_name,supplier_product_ref,supplier_sku_ref,currency,supplier_cost,retail_price,stock_quantity,stock_verified_at,fulfillment_type,delivery_sla,refund_policy,enabled,notes
+AI使用指导（示例待审核）,AI培训,service,GUIDE-001,,,,CNY,0,0,0,,manual,1个工作日,按服务协议,0,仅模板示例，不代表已上架商品
