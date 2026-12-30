@@ -78,6 +78,30 @@ type OperationsAlertItem struct {
 	Value int64  `json:"value"`
 }
 
+type PlatformProfitResponse struct {
+	Range string `json:"range"`
+	From string `json:"from"`
+	To string `json:"to"`
+	Timezone string `json:"timezone"`
+	CurrencyRows []PlatformProfitCurrencyResponse `json:"currency_rows"`
+}
+
+type PlatformProfitCurrencyResponse struct {
+	Currency string `json:"currency"`
+	OrdersTotal int64 `json:"orders_total"`
+	PaidOrders int64 `json:"paid_orders"`
+	GrossPaidAmount string `json:"gross_paid_amount"`
+	RefundedAmount string `json:"refunded_amount"`
+	ProductCostAmount string `json:"product_cost_amount"`
+	ProductCostCoveredOrders int64 `json:"product_cost_covered_orders"`
+	ProductCostUnknownOrders int64 `json:"product_cost_unknown_orders"`
+	GatewayFeeAmount string `json:"gateway_fee_amount"`
+	GatewayFeeUnknownOrders int64 `json:"gateway_fee_unknown_orders"`
+	ResellerMarginAmount string `json:"reseller_margin_amount"`
+	ContributionAmount *string `json:"contribution_amount"`
+	ContributionComplete bool `json:"contribution_complete"`
+}
+
 type OperationsFinanceResponse struct {
 	Range               string                              `json:"range"`
 	From                string                              `json:"from"`
@@ -125,6 +149,21 @@ func (s *OperationsService) GetOverview(_ context.Context, input reportingdomain
 	resp.Orders = mapOperationsOrders(row.Orders)
 	resp.TopResellers = mapOperationsTopResellers(row.TopResellers)
 	resp.Alerts = buildOperationsAlerts(row)
+	return resp, nil
+}
+
+func (s *OperationsService) GetPlatformProfit(_ context.Context, input reportingdomain.Query) (*PlatformProfitResponse, error) {
+	window, err := reportingapp.Resolve(input, time.Now())
+	if err != nil { return nil, err }
+	resp := &PlatformProfitResponse{Range: window.Range, From: window.StartAt.Format(time.RFC3339), To: window.EndAt.Format(time.RFC3339), Timezone: window.Timezone, CurrencyRows: []PlatformProfitCurrencyResponse{}}
+	if s == nil || s.store == nil { return resp, nil }
+	rows, err := s.store.GetPlatformProfit(window.StartAt, window.EndAt)
+	if err != nil { return nil, err }
+	for _, row := range rows {
+		item := PlatformProfitCurrencyResponse{Currency: normalizeOperationsCurrency(row.Currency), OrdersTotal: row.OrdersTotal, PaidOrders: row.PaidOrders, GrossPaidAmount: formatOperationsDecimal(row.GrossPaidAmount), RefundedAmount: formatOperationsDecimal(row.RefundedAmount), ProductCostAmount: formatOperationsDecimal(row.ProductCostAmount), ProductCostCoveredOrders: row.ProductCostCoveredOrders, ProductCostUnknownOrders: row.ProductCostUnknownOrders, GatewayFeeAmount: formatOperationsDecimal(row.GatewayFeeAmount), GatewayFeeUnknownOrders: row.GatewayFeeUnknownOrders, ResellerMarginAmount: formatOperationsDecimal(row.ResellerMarginAmount), ContributionComplete: row.ProductCostUnknownOrders == 0 && row.GatewayFeeUnknownOrders == 0}
+		if item.ContributionComplete { value := formatOperationsDecimal(row.GrossPaidAmount.Sub(row.RefundedAmount).Sub(row.ProductCostAmount).Sub(row.GatewayFeeAmount).Sub(row.ResellerMarginAmount)); item.ContributionAmount = &value }
+		resp.CurrencyRows = append(resp.CurrencyRows, item)
+	}
 	return resp, nil
 }
 
