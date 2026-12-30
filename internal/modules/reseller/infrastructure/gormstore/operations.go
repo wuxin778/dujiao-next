@@ -45,6 +45,44 @@ func (r *Store) GetOverview(startAt, endAt time.Time) (resellercontract.Operatio
 	return out, nil
 }
 
+// GetProductProfitRanking 按商品/SKU 汇总已支付主订单的销售表现，使用订单项历史成本快照。
+func (r *Store) GetProductProfitRanking(startAt, endAt time.Time, limit int) ([]resellercontract.ProductProfitRankingRow, error) {
+	if r == nil || r.db == nil { return []resellercontract.ProductProfitRankingRow{}, nil }
+	if limit < 1 { limit = 20 }
+	if limit > 100 { limit = 100 }
+	paidStatuses := resellerOperationsPaidStatuses()
+	type aggregate struct {
+		ProductID uint
+		SKUID uint
+		Currency string
+		Orders int64
+		Quantity int64
+		GrossRevenue decimal.Decimal
+		ProductCost decimal.Decimal
+		GrossProfit decimal.Decimal
+		UnknownCostLines int64
+	}
+	rows := make([]aggregate, 0)
+	err := r.db.Table("order_items AS oi").
+		Select("oi.product_id AS product_id, oi.sku_id AS sku_id, report_orders.currency AS currency, COUNT(DISTINCT report_orders.id) AS orders, COALESCE(SUM(oi.quantity), 0) AS quantity, COALESCE(SUM(oi.total_price - oi.coupon_discount), 0) AS gross_revenue, COALESCE(SUM(CASE WHEN oi.cost_price > 0 AND oi.quantity > 0 THEN oi.cost_price * oi.quantity ELSE 0 END), 0) AS product_cost, COALESCE(SUM((oi.total_price - oi.coupon_discount) - (oi.cost_price * oi.quantity)), 0) AS gross_profit, SUM(CASE WHEN oi.cost_price <= 0 OR oi.quantity <= 0 THEN 1 ELSE 0 END) AS unknown_cost_lines").
+		Joins("JOIN orders AS line_orders ON line_orders.id = oi.order_id AND line_orders.deleted_at IS NULL").
+		Joins("JOIN orders AS report_orders ON report_orders.id = CASE WHEN line_orders.parent_id IS NULL THEN line_orders.id ELSE line_orders.parent_id END AND report_orders.deleted_at IS NULL").
+		Where("oi.deleted_at IS NULL AND report_orders.parent_id IS NULL AND report_orders.paid_at >= ? AND report_orders.paid_at < ? AND report_orders.status IN ?", startAt, endAt, paidStatuses).
+		Group("oi.product_id, oi.sku_id, report_orders.currency").
+		Order("gross_profit DESC, gross_revenue DESC").
+		Limit(limit).Scan(&rows).Error
+	if err != nil { return nil, err }
+	out := make([]resellercontract.ProductProfitRankingRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, resellercontract.ProductProfitRankingRow{
+			ProductID: row.ProductID, SKUID: row.SKUID, Currency: resellerOperationsNormalizeCurrency(row.Currency),
+			Orders: row.Orders, Quantity: row.Quantity, GrossRevenue: row.GrossRevenue.Round(2),
+			ProductCost: row.ProductCost.Round(2), GrossProfit: row.GrossProfit.Round(2), UnknownCostLines: row.UnknownCostLines,
+		})
+	}
+	return out, nil
+}
+
 // GetPlatformProfit 汇总全站主订单的收入、历史成本快照、支付手续费和分销差价。
 // 成本/手续费覆盖不完整时保留异常计数，由应用层将贡献额标记为不完整。
 func (r *Store) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.PlatformProfitCurrencyRow, error) {
