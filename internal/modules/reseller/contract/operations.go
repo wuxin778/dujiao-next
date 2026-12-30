@@ -11,6 +11,7 @@ type OperationsStore interface {
 	GetOverview(startAt, endAt time.Time) (OperationsOverviewRow, error)
 	GetFinance(startAt, endAt time.Time) (OperationsFinanceRowSet, error)
 	GetPlatformProfit(startAt, endAt time.Time) ([]PlatformProfitCurrencyRow, error)
+	GetProductProfitRanking(startAt, endAt time.Time, limit int) ([]ProductProfitRankingRow, error)
 }
 
 type OperationsLifecycleRow struct {
@@ -97,4 +98,17 @@ type PlatformProfitCurrencyRow struct {
 type OperationsFinanceRowSet struct {
 	PeriodCurrencyRows  []OperationsPeriodCurrencyRow
 	CurrentCurrencyRows []OperationsCurrentCurrencyRow
+}
+
+
+type ProductProfitRankingRow struct {
+	ProductID uint
+	SKUID uint
+	Currency string
+	Orders int64
+	Quantity int64
+	GrossRevenue decimal.Decimal
+	ProductCost decimal.Decimal
+	GrossProfit decimal.Decimal
+	UnknownCostLines int64
 }
