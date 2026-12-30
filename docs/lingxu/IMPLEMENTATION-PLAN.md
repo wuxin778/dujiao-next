@@ -110,3 +110,12 @@ These are code-presence findings from the current repository. They are not a cla
 - Frontend build/type-check and browser verification remain required before release.
 
 - Tightened platform contribution reporting: if a currency row contains refunds, contribution remains null until line-level refund allocation and corresponding cost reversal are supported. Added an application test for this safety gate.
+
+
+## Product profit ranking milestone
+
+- Added read-only endpoint `GET /admin/finance/profit/products` with date-window filters and bounded `limit` (1–100, default 20).
+- Ranking groups product/SKU/currency, rolls child order lines up to the paid root order, counts distinct root orders, and uses historical order-item cost snapshots.
+- Missing/non-positive cost lines are surfaced; product gross profit is null for an incomplete group. This is product gross profit only, not final platform contribution.
+- Added application and repository regression tests for unknown cost handling and parent/child order aggregation.
+- Malong supplier integration remains on hold pending official API and resale authorization.
