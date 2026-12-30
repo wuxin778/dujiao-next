@@ -136,7 +136,7 @@ func TestSubmitToUpstream_NonRetryableError_Rejects(t *testing.T) {
 	}
 }
 
-func TestSubmitToUpstream_RetryableError_Retries(t *testing.T) {
+func TestSubmitToUpstream_SafeRetryableError_Retries(t *testing.T) {
 	db := setupProcurementTestDB(t)
 
 	order := createProcTestOrder(t, db, "PROC-RETRY-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
@@ -149,8 +149,8 @@ func TestSubmitToUpstream_RetryableError_Retries(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"ok":            false,
-			"error_code":    "server_error",
-			"error_message": "temporary failure",
+			"error_code":    "rate_limited",
+			"error_message": "supplier rate limited request",
 		})
 	}))
 	defer server.Close()
