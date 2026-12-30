@@ -1238,6 +1238,28 @@ export interface AdminResellerOperationsOverview {
   alerts: AdminResellerOperationsAlert[]
 }
 
+export interface AdminPlatformProfitOverview {
+  range: string
+  from: string
+  to: string
+  timezone: string
+  currency_rows: Array<{
+    currency: string
+    orders_total: number
+    paid_orders: number
+    gross_paid_amount: string
+    refunded_amount: string
+    product_cost_amount: string
+    product_cost_covered_orders: number
+    product_cost_unknown_orders: number
+    payment_fee_estimate_amount: string
+    payment_fee_unknown_orders: number
+    reseller_margin_amount: string
+    contribution_amount: string | null
+    contribution_complete: boolean
+  }>
+}
+
 export interface AdminResellerOperationsFinance {
   range: string
   from: string
