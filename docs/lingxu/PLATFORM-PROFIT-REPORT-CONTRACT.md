@@ -90,3 +90,10 @@ Until refund records can be reliably allocated to order lines and the correspond
 ## Parent/child order regression coverage
 
 A repository-level regression test verifies that a paid parent order is counted once for revenue while historical item costs from its child order are rolled up to the parent. This protects the report from parent/child double counting without losing child-level cost snapshots.
+
+
+## Product/SKU profit ranking endpoint
+
+`GET /admin/finance/profit/products?range=today&timezone=UTC&limit=20` provides a read-only product/SKU ranking for the selected reporting window. The limit is optional (default 20; accepted range 1–100). Rows are grouped by product ID, SKU ID and currency, count distinct parent/root orders, sum quantity, sales revenue and historical order-item cost snapshots. Child-order lines are rolled up to the root order for period filtering and order counts.
+
+Each row includes `unknown_cost_lines` and `profit_complete`. If any line in that product/SKU/currency group has a missing or non-positive cost snapshot, `gross_profit` is null rather than presenting a misleading margin. Rows with complete cost snapshots expose gross profit as sales revenue minus historical product cost. This is product gross profit only; it does not deduct payment fees, reseller margin, refunds, taxes or shared operating expenses. Refunds remain a separate reconciliation concern and are not presented as final net contribution.
