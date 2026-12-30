@@ -136,8 +136,8 @@ func TestIsNonRetryableErrorCode(t *testing.T) {
 			t.Errorf("expected %q to be a permanent rejection", code)
 		}
 	}
-	if isNonRetryableErrorCode("server_error") || isNonRetryableErrorCode("new_unknown_code") {
-		t.Fatal("unknown supplier errors must not be classified as permanent rejections")
+	if isNonRetryableErrorCode("server_error") || isNonRetryableErrorCode("new_unknown_code") || isNonRetryableErrorCode("duplicate_order") {
+		t.Fatal("unknown or duplicate supplier responses must not be classified as permanent rejections")
 	}
 }
 
