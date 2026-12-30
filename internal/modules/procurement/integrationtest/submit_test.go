@@ -372,3 +372,70 @@ func TestSubmitToUpstream_StatusChangedDuringRequest_KeepsStatusAndRecordsUpstre
 		})
 	}
 }
+
+
+// If the supplier accepted the request but the HTTP response is lost, the local
+// system must not automatically submit a second purchase.
+func TestSubmitToUpstream_TransportFailureRequiresManualReview(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-UNKNOWN-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	pm := &mappingdomain.Mapping{ConnectionID: 1, LocalProductID: 1, UpstreamProductID: 101, IsActive: true}
+	db.Create(pm)
+	db.Create(&mappingdomain.SKUMapping{ProductMappingID: pm.ID, LocalSKUID: 1, UpstreamSKUID: 201, UpstreamIsActive: true})
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The request reached the supplier endpoint, but the response connection
+		// is deliberately dropped to model an ambiguous post-submit network failure.
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Errorf("response writer does not support hijacking")
+			return
+		}
+		conn, _, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack response: %v", err)
+			return
+		}
+		_ = conn.Close()
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name: "test-upstream-unknown-result", BaseURL: server.URL,
+		ApiKey: "key", ApiSecret: "secret", Protocol: constants.ConnectionProtocolDujiaoNext,
+		RetryMax: 3,
+	})
+	if err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, constants.ProcurementStatusPending)
+	svc := newTestProcurementService(db, connSvc)
+
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("expected ambiguous submission to be parked for review, got: %v", err)
+	}
+
+	var updatedProc ProcurementOrder
+	if err := db.First(&updatedProc, proc.ID).Error; err != nil {
+		t.Fatalf("reload procurement order: %v", err)
+	}
+	if updatedProc.Status != constants.ProcurementStatusNeedsReview {
+		t.Fatalf("expected status %q, got %q", constants.ProcurementStatusNeedsReview, updatedProc.Status)
+	}
+	if updatedProc.RetryCount != 0 {
+		t.Fatalf("expected no automatic retry, got retry_count=%d", updatedProc.RetryCount)
+	}
+	if updatedProc.NextRetryAt != nil {
+		t.Fatalf("expected no scheduled retry, got %v", updatedProc.NextRetryAt)
+	}
+
+	var updatedOrder orderdomain.Order
+	if err := db.First(&updatedOrder, order.ID).Error; err != nil {
+		t.Fatalf("reload local order: %v", err)
+	}
+	if updatedOrder.Status != constants.OrderStatusFulfilling {
+		t.Fatalf("expected local order to remain fulfilling for investigation, got %q", updatedOrder.Status)
+	}
+}
