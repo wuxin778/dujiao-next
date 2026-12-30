@@ -144,7 +144,7 @@ const messages = {
         needsReview: '待人工核查',
         other: '其他',
         totalHint: '当前筛选条件（不含状态）下的总数',
-        otherHint: '其他中间状态合计：已接受/已提交/已取消/部分退款/已退款/已完成',
+        otherHint: '其他中间状态合计：已接受/已提交/已取消/部分退款/已退款/已完成（不含待人工核查）',
       },
       time: {
         justNow: '刚刚',
@@ -9715,7 +9715,7 @@ const messages = {
         needsReview: 'Needs Review',
         other: 'Other',
         totalHint: 'Total under current filters (excluding status)',
-        otherHint: 'Other intermediate statuses: accepted/submitted/canceled/partially refunded/refunded/completed',
+        otherHint: 'Other intermediate statuses: accepted/submitted/canceled/partially refunded/refunded/completed (excluding needs review)',
       },
       time: {
         justNow: 'Just now',
