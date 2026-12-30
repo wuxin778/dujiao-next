@@ -206,3 +206,56 @@ func TestPlatformProfitTreatsMissingCostAndDuplicateSuccessfulPaymentsAsUnknown(
 	if len(rows) != 1 { t.Fatalf("want one currency row, got %+v", rows) }
 	if rows[0].ProductCostUnknownOrders != 1 || rows[0].GatewayFeeUnknownOrders != 1 { t.Fatalf("unknowns must be surfaced, got %+v", rows[0]) }
 }
+
+
+func TestPlatformProfitCountsParentOrderOnceAndIncludesChildItemCosts(t *testing.T) {
+	db := openResellerAccountingRepoTestDB(t)
+	if err := db.AutoMigrate(&orderdomain.OrderItem{}); err != nil {
+		t.Fatalf("migrate order items: %v", err)
+	}
+	repo := New(db)
+	now := time.Now().UTC()
+	parent := orderdomain.Order{
+		OrderNo: "PLATFORM-PARENT-1", Status: constants.OrderStatusPaid, Currency: "USD",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("30.00")),
+		OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("30.00")),
+		PaidAt: &now, CreatedAt: now,
+	}
+	if err := db.Create(&parent).Error; err != nil {
+		t.Fatalf("create parent order: %v", err)
+	}
+	child := orderdomain.Order{
+		OrderNo: "PLATFORM-CHILD-1", ParentID: &parent.ID, Status: constants.OrderStatusPaid, Currency: "USD",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("30.00")),
+		OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("30.00")),
+		PaidAt: &now, CreatedAt: now,
+	}
+	if err := db.Create(&child).Error; err != nil {
+		t.Fatalf("create child order: %v", err)
+	}
+	item := orderdomain.OrderItem{
+		OrderID: child.ID, ProductID: 3, SKUID: 3,
+		CostPrice: money.FromDecimal(decimal.RequireFromString("5.00")), Quantity: 2,
+	}
+	if err := db.Create(&item).Error; err != nil {
+		t.Fatalf("create child order item: %v", err)
+	}
+
+	rows, err := repo.GetPlatformProfit(now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("GetPlatformProfit: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("want one currency row, got %+v", rows)
+	}
+	row := rows[0]
+	if row.OrdersTotal != 1 || row.PaidOrders != 1 {
+		t.Fatalf("parent and child must count as one report order: %+v", row)
+	}
+	if !row.GrossPaidAmount.Equal(decimal.RequireFromString("30.00")) {
+		t.Fatalf("parent order revenue must not be double-counted: %s", row.GrossPaidAmount)
+	}
+	if !row.ProductCostAmount.Equal(decimal.RequireFromString("10.00")) || row.ProductCostCoveredOrders != 1 {
+		t.Fatalf("child item historical cost must roll up to parent: %+v", row)
+	}
+}
