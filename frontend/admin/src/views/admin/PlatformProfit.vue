@@ -130,7 +130,10 @@ onMounted(load)
                   </TableCell>
                   <TableCell class="text-right font-mono">{{ amount(row.reseller_margin_amount, row.currency) }}</TableCell>
                   <TableCell class="text-right font-mono font-semibold">
-                    {{ row.contribution_complete ? amount(row.contribution_amount, row.currency) : '数据不完整' }}
+                    {{ row.contribution_complete ? amount(row.contribution_amount, row.currency) : '暂不计算' }}
+                    <div v-if="!row.contribution_complete" class="mt-1 text-xs font-normal text-muted-foreground">
+                      {{ Number(row.refunded_amount) > 0 ? '存在退款，商品成本冲回尚未核实' : '商品成本或支付手续费数据不完整' }}
+                    </div>
                   </TableCell>
                 </TableRow>
               </TableBody>
