@@ -103,39 +103,41 @@ func TestBuildUpstreamRefundRecords_SortsByCreatedAtAscAndRenumbersID(t *testing
 }
 
 func TestIsRetryableErrorCode(t *testing.T) {
-	nonRetryable := []string{
-		"insufficient_balance",
-		"payment_failed",
-		"product_unavailable",
-		"sku_unavailable",
-		"invalid_request",
-		"unauthorized",
-		"forbidden",
-		"duplicate_order",
-		"product_out_of_stock",
-	}
-	for _, code := range nonRetryable {
-		if isRetryableErrorCode(code) {
-			t.Errorf("expected %q to be non-retryable", code)
-		}
-	}
-
 	retryable := []string{
-		"server_error",
-		"timeout",
-		"network_error",
-		"unknown_error",
-		"",
+		"rate_limited",
+		"too_many_requests",
+		"temporarily_unavailable",
+		"service_busy",
+		"upstream_busy",
 	}
 	for _, code := range retryable {
 		if !isRetryableErrorCode(code) {
-			t.Errorf("expected %q to be retryable", code)
+			t.Errorf("expected %q to be safely retryable", code)
 		}
 	}
 
-	// 测试带空格的情况
-	if isRetryableErrorCode("  unauthorized  ") {
-		t.Error("expected trimmed 'unauthorized' to be non-retryable")
+	notSafelyRetryable := []string{
+		"server_error", "timeout", "network_error", "unknown_error", "", "insufficient_balance",
+	}
+	for _, code := range notSafelyRetryable {
+		if isRetryableErrorCode(code) {
+			t.Errorf("expected %q not to be automatically retried", code)
+		}
+	}
+}
+
+func TestIsNonRetryableErrorCode(t *testing.T) {
+	nonRetryable := []string{
+		"insufficient_balance", "payment_failed", "product_unavailable", "sku_unavailable",
+		"invalid_request", "unauthorized", "forbidden", "duplicate_order", "product_out_of_stock",
+	}
+	for _, code := range nonRetryable {
+		if !isNonRetryableErrorCode(code) {
+			t.Errorf("expected %q to be a permanent rejection", code)
+		}
+	}
+	if isNonRetryableErrorCode("server_error") || isNonRetryableErrorCode("new_unknown_code") {
+		t.Fatal("unknown supplier errors must not be classified as permanent rejections")
 	}
 }
 
