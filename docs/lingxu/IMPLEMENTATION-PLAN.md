@@ -119,3 +119,12 @@ These are code-presence findings from the current repository. They are not a cla
 - Missing/non-positive cost lines are surfaced; product gross profit is null for an incomplete group. This is product gross profit only, not final platform contribution.
 - Added application and repository regression tests for unknown cost handling and parent/child order aggregation.
 - Malong supplier integration remains on hold pending official API and resale authorization.
+
+
+## Product profit ranking admin page
+
+- Added `/finance/profit/products` admin page with date range and top-N filters.
+- Displays product/SKU/currency, distinct root-order count, quantity, revenue, historical cost, gross profit and unknown-cost lines.
+- Added frontend API client and response types; route and navigation require `GET:/admin/finance/profit/products`.
+- Page is read-only and labels the metric as product gross profit, not platform net profit.
+- The page is committed on the development branch but is not deployed. Validate frontend typecheck/build and backend tests before enabling in a live admin.
