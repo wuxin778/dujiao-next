@@ -180,11 +180,13 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		if localSKU != nil {
 			localSKU.SpecValuesJSON = upSKU.SpecValues
 			localSKU.IsActive = upSKU.IsActive
-			// 如果启用了自动同步价格，按加价比例更新本地售价和成本价。
-			// 分类树拿不到时跳过改价，避免按默认加价把售价改低。
+			// 自动同步售价与自动同步成本价分离：关闭 AutoSyncPrice 时保留本地零售价。
+			// 分类树不可用时只跳过售价重算；成本价换算不依赖分类加价。
 			if conn.AutoSyncPrice && markupReady {
 				newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
 				localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
+			}
+			if conn.AutoSyncPrice || conn.AutoSyncCostPrice {
 				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
 			}
 			_ = s.skus.Update(localSKU)
