@@ -95,8 +95,8 @@ type PlatformProfitCurrencyResponse struct {
 	ProductCostAmount string `json:"product_cost_amount"`
 	ProductCostCoveredOrders int64 `json:"product_cost_covered_orders"`
 	ProductCostUnknownOrders int64 `json:"product_cost_unknown_orders"`
-	GatewayFeeAmount string `json:"gateway_fee_amount"`
-	GatewayFeeUnknownOrders int64 `json:"gateway_fee_unknown_orders"`
+	GatewayFeeAmount string `json:"payment_fee_estimate_amount"`
+	GatewayFeeUnknownOrders int64 `json:"payment_fee_unknown_orders"`
 	ResellerMarginAmount string `json:"reseller_margin_amount"`
 	ContributionAmount *string `json:"contribution_amount"`
 	ContributionComplete bool `json:"contribution_complete"`
