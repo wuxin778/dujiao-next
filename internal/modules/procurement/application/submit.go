@@ -91,7 +91,9 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 
 	resp, err := connection.CreateOrder(ctx, req)
 	if err != nil {
-		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), true)
+		// A transport failure is ambiguous: the supplier may have accepted and charged
+		// the order before the response was lost. Never automatically submit it again.
+		return s.markNeedsReview(procOrder, fmt.Sprintf("upstream submission result is unknown; verify supplier order before retry: %v", err))
 	}
 
 	if !resp.OK {
@@ -231,6 +233,31 @@ func (s *Service) notifyProcurementFailure(procOrder *procurementdomain.Order, e
 		return
 	}
 	_ = s.notifications.NotifyFailure(procOrder, errMsg)
+}
+
+// markNeedsReview records an ambiguous supplier submission without retrying or
+// rolling back the customer order. An operator must verify the supplier portal first.
+func (s *Service) markNeedsReview(procOrder *procurementdomain.Order, errMsg string) error {
+	now := time.Now()
+	updated, err := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, constants.ProcurementStatusNeedsReview, map[string]interface{}{
+		"next_retry_at": nil,
+		"error_message": errMsg,
+		"updated_at": now,
+	})
+	if err != nil {
+		return fmt.Errorf("mark procurement needs review: %w", err)
+	}
+	if !updated {
+		return nil
+	}
+	logger.Errorw("procurement_submit_result_unknown_manual_review_required",
+		"procurement_order_id", procOrder.ID,
+		"local_order_id", procOrder.LocalOrderID,
+		"trace_id", procOrder.TraceID,
+		"error", errMsg,
+	)
+	s.notifyProcurementFailure(procOrder, errMsg)
+	return nil
 }
 
 // handleSubmitFailure 处理提交失败
