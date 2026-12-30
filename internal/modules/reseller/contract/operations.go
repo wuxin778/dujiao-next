@@ -10,6 +10,7 @@ import (
 type OperationsStore interface {
 	GetOverview(startAt, endAt time.Time) (OperationsOverviewRow, error)
 	GetFinance(startAt, endAt time.Time) (OperationsFinanceRowSet, error)
+	GetPlatformProfit(startAt, endAt time.Time) ([]PlatformProfitCurrencyRow, error)
 }
 
 type OperationsLifecycleRow struct {
@@ -77,6 +78,20 @@ type OperationsCurrentCurrencyRow struct {
 	PendingWithdrawAmount   decimal.Decimal
 	NegativeBalanceAccounts int64
 	FrozenBalanceAccounts   int64
+}
+
+type PlatformProfitCurrencyRow struct {
+	Currency string
+	OrdersTotal int64
+	PaidOrders int64
+	GrossPaidAmount decimal.Decimal
+	RefundedAmount decimal.Decimal
+	ProductCostAmount decimal.Decimal
+	ProductCostCoveredOrders int64
+	ProductCostUnknownOrders int64
+	GatewayFeeAmount decimal.Decimal
+	GatewayFeeUnknownOrders int64
+	ResellerMarginAmount decimal.Decimal
 }
 
 type OperationsFinanceRowSet struct {
