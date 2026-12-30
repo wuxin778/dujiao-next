@@ -78,6 +78,28 @@ type OperationsAlertItem struct {
 	Value int64  `json:"value"`
 }
 
+type ProductProfitRankingResponse struct {
+	Range string `json:"range"`
+	From string `json:"from"`
+	To string `json:"to"`
+	Timezone string `json:"timezone"`
+	Limit int `json:"limit"`
+	Items []ProductProfitRankingItem `json:"items"`
+}
+
+type ProductProfitRankingItem struct {
+	ProductID uint `json:"product_id"`
+	SKUID uint `json:"sku_id"`
+	Currency string `json:"currency"`
+	Orders int64 `json:"orders"`
+	Quantity int64 `json:"quantity"`
+	GrossRevenue string `json:"gross_revenue"`
+	ProductCost string `json:"product_cost"`
+	GrossProfit *string `json:"gross_profit"`
+	UnknownCostLines int64 `json:"unknown_cost_lines"`
+	ProfitComplete bool `json:"profit_complete"`
+}
+
 type PlatformProfitResponse struct {
 	Range string `json:"range"`
 	From string `json:"from"`
@@ -149,6 +171,23 @@ func (s *OperationsService) GetOverview(_ context.Context, input reportingdomain
 	resp.Orders = mapOperationsOrders(row.Orders)
 	resp.TopResellers = mapOperationsTopResellers(row.TopResellers)
 	resp.Alerts = buildOperationsAlerts(row)
+	return resp, nil
+}
+
+func (s *OperationsService) GetProductProfitRanking(_ context.Context, input reportingdomain.Query, limit int) (*ProductProfitRankingResponse, error) {
+	window, err := reportingapp.Resolve(input, time.Now())
+	if err != nil { return nil, err }
+	if limit < 1 { limit = 20 }
+	if limit > 100 { limit = 100 }
+	resp := &ProductProfitRankingResponse{Range: window.Range, From: window.StartAt.Format(time.RFC3339), To: window.EndAt.Format(time.RFC3339), Timezone: window.Timezone, Limit: limit, Items: []ProductProfitRankingItem{}}
+	if s == nil || s.store == nil { return resp, nil }
+	rows, err := s.store.GetProductProfitRanking(window.StartAt, window.EndAt, limit)
+	if err != nil { return nil, err }
+	for _, row := range rows {
+		item := ProductProfitRankingItem{ProductID: row.ProductID, SKUID: row.SKUID, Currency: normalizeOperationsCurrency(row.Currency), Orders: row.Orders, Quantity: row.Quantity, GrossRevenue: formatOperationsDecimal(row.GrossRevenue), ProductCost: formatOperationsDecimal(row.ProductCost), UnknownCostLines: row.UnknownCostLines, ProfitComplete: row.UnknownCostLines == 0}
+		if item.ProfitComplete { value := formatOperationsDecimal(row.GrossProfit); item.GrossProfit = &value }
+		resp.Items = append(resp.Items, item)
+	}
 	return resp, nil
 }
 
