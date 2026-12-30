@@ -64,7 +64,6 @@ func RegisterOperationsFinanceRoutes(admin gin.IRoutes, handler *AdminOperations
 		panic("reseller admin operations finance routes: required dependency is nil")
 	}
 	admin.GET("/resellers/operations/finance", handler.GetFinance)
-	admin.GET("/finance/profit/overview", handler.GetPlatformProfit)
 }
 
 func RegisterFinanceRoutes(admin gin.IRoutes, handler *AdminFinanceHandler) {
