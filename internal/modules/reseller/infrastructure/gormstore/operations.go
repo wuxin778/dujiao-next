@@ -102,11 +102,18 @@ func (r *Store) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.
 		target.ProductCostAmount = target.ProductCostAmount.Round(2)
 	}
 
-	type feeAggregate struct { OrderID uint; Fee decimal.Decimal; Count int64 }
+	type feeAggregate struct {
+		OrderID uint
+		Currency string
+		FeePolicy string
+		ExceptionCode string
+		Fee decimal.Decimal
+		Count int64
+	}
 	var fees []feeAggregate
 	if err := r.db.Table("payments").
-		Select("order_id, COALESCE(SUM(fee_amount), 0) AS fee, COUNT(1) AS count").
-		Where("deleted_at IS NULL AND status = ? AND superseded_at IS NULL AND (exception_code IS NULL OR exception_code NOT IN ?) AND paid_at >= ? AND paid_at < ?", constants.PaymentStatusSuccess, []string{constants.PaymentExceptionSupersededSucceeded, constants.PaymentExceptionDuplicateSucceeded, constants.PaymentExceptionClosedOrderSucceeded, constants.PaymentExceptionUnderpaidSucceeded}, startAt, endAt).
+		Select("order_id, MAX(currency) AS currency, MAX(fee_policy) AS fee_policy, MAX(exception_code) AS exception_code, COALESCE(SUM(CASE WHEN fee_policy = ? THEN fee_amount ELSE 0 END), 0) AS fee, COUNT(1) AS count", constants.PaymentFeePolicyMerchantAbsorbed).
+		Where("deleted_at IS NULL AND status = ? AND superseded_at IS NULL AND paid_at >= ? AND paid_at < ?", constants.PaymentStatusSuccess, startAt, endAt).
 		Group("order_id").Scan(&fees).Error; err != nil { return nil, err }
 	feeByOrder := map[uint]feeAggregate{}
 	for _, row := range fees { feeByOrder[row.OrderID] = row }
@@ -116,8 +123,18 @@ func (r *Store) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.
 		for _, order := range ids {
 			if order.OnlinePaid.LessThanOrEqual(decimal.Zero) { continue }
 			fee, ok := feeByOrder[order.ID]
-			if !ok || fee.Count != 1 { target.GatewayFeeUnknownOrders++; continue }
-			target.GatewayFeeAmount = target.GatewayFeeAmount.Add(fee.Fee)
+			if !ok || fee.Count != 1 || resellerOperationsNormalizeCurrency(fee.Currency) != currency || strings.TrimSpace(fee.ExceptionCode) != "" {
+				target.GatewayFeeUnknownOrders++
+				continue
+			}
+			switch fee.FeePolicy {
+			case constants.PaymentFeePolicyMerchantAbsorbed:
+				target.GatewayFeeAmount = target.GatewayFeeAmount.Add(fee.Fee)
+			case constants.PaymentFeePolicyCustomerSurcharge, constants.PaymentFeePolicyLegacyCustomerSurcharge, constants.PaymentFeePolicyNone:
+				// 用户承担的附加费不是平台成本；none 表示无手续费快照。
+			default:
+				if fee.Fee.IsPositive() { target.GatewayFeeUnknownOrders++ }
+			}
 		}
 		target.GatewayFeeAmount = target.GatewayFeeAmount.Round(2)
 	}
