@@ -85,3 +85,8 @@ The current `payments.fee_amount` is a creation-time fee-policy snapshot, not a 
 ## Refund contribution gate
 
 Until refund records can be reliably allocated to order lines and the corresponding cost reversal can be computed, any currency row with a positive refunded amount must return `contribution_complete=false` and a null `contribution_amount`. Revenue and refund totals remain visible, but the report must not imply that subtracting the refund while retaining all original item cost is a final contribution figure.
+
+
+## Parent/child order regression coverage
+
+A repository-level regression test verifies that a paid parent order is counted once for revenue while historical item costs from its child order are rolled up to the parent. This protects the report from parent/child double counting without losing child-level cost snapshots.
