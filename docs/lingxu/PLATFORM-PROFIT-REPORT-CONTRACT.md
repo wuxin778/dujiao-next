@@ -80,3 +80,8 @@ No changes to checkout, order pricing, product/SKU cost synchronization, payment
 ## Payment-fee interpretation
 
 The current `payments.fee_amount` is a creation-time fee-policy snapshot, not a processor settlement statement. The API therefore exposes it as `payment_fee_estimate_amount`, not an audited gateway expense. Only `merchant_absorbed` is included as an estimated platform payment cost. `customer_surcharge`, `legacy_customer_surcharge`, and `none` are not subtracted as platform costs. Multiple effective successful attempts, non-empty payment exception codes, missing attempts, or payment/order currency mismatches increment `payment_fee_unknown_orders`. Actual processor settlement fees require settlement/reconciliation data before the report can claim audited net profit.
+
+
+## Refund contribution gate
+
+Until refund records can be reliably allocated to order lines and the corresponding cost reversal can be computed, any currency row with a positive refunded amount must return `contribution_complete=false` and a null `contribution_amount`. Revenue and refund totals remain visible, but the report must not imply that subtracting the refund while retaining all original item cost is a final contribution figure.
