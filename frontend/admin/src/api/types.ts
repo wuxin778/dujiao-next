@@ -1260,6 +1260,26 @@ export interface AdminPlatformProfitOverview {
   }>
 }
 
+export interface AdminProductProfitRanking {
+  range: string
+  from: string
+  to: string
+  timezone: string
+  limit: number
+  items: Array<{
+    product_id: number
+    sku_id: number
+    currency: string
+    orders: number
+    quantity: number
+    gross_revenue: string
+    product_cost: string
+    gross_profit: string | null
+    unknown_cost_lines: number
+    profit_complete: boolean
+  }>
+}
+
 export interface AdminResellerOperationsFinance {
   range: string
   from: string
