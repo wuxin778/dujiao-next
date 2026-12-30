@@ -99,3 +99,12 @@ These are code-presence findings from the current repository. They are not a cla
 - The supplied product-list URL is not readable through the public page fetcher. Exact-domain public search only surfaced a public post describing the site as an AI digital-goods shop; this does not prove API availability, operator identity, resale authorization or fulfilment terms.
 - Current upstream adapter factory supports only the Dujiao-Next protocol. The storefront URL cannot be connected as a supplier until official API documentation, auth/test credentials, catalogue/SKU, quote, order, status/fulfilment, refund and idempotency contracts are provided.
 - Status: `blocked_pending_supplier_api_pack`. Do not scrape private pages, bypass authentication, or pass customer ChatGPT session cookies/passwords/MFA to the supplier. Keep imported products draft/zero-stock until verification and resale permission.
+
+
+## Platform profit admin UI milestone
+
+- Added a read-only admin page at `/finance/profit`, linked in the reseller management navigation.
+- The page calls `GET /admin/finance/profit/overview`, uses the authenticated admin client, and is wrapped by the payment-compliance guard.
+- Displays currency-separated paid orders, revenue, refunds, historical product costs and coverage, payment-fee estimates and unknown counts, reseller margin, and contribution only when the backend marks coverage complete.
+- This is a first presentation layer, not an accounting statement. Tax, FX, staffing, fulfillment overhead and other operating expenses remain outside the contribution figure.
+- Frontend build/type-check and browser verification remain required before release.
