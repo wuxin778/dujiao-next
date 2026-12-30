@@ -15,6 +15,7 @@ import (
 type operationsStoreStub struct {
 	overview resellercontract.OperationsOverviewRow
 	finance  resellercontract.OperationsFinanceRowSet
+	profit []resellercontract.PlatformProfitCurrencyRow
 }
 
 func (s operationsStoreStub) GetOverview(startAt, endAt time.Time) (resellercontract.OperationsOverviewRow, error) {
@@ -26,7 +27,7 @@ func (s operationsStoreStub) GetFinance(startAt, endAt time.Time) (resellercontr
 }
 
 func (s operationsStoreStub) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.PlatformProfitCurrencyRow, error) {
-	return []resellercontract.PlatformProfitCurrencyRow{}, nil
+	return s.profit, nil
 }
 
 func TestResellerOperationsServiceOverviewBuildsAlertsAndFormatsAverage(t *testing.T) {
@@ -90,3 +91,16 @@ func TestResellerOperationsServiceFinanceFormatsCurrencyRows(t *testing.T) {
 }
 
 var _ resellercontract.OperationsStore = operationsStoreStub{}
+
+
+func TestPlatformProfitResponseHidesContributionWhenCoverageIsIncomplete(t *testing.T) {
+	svc := NewOperationsService(operationsStoreStub{profit: []resellercontract.PlatformProfitCurrencyRow{
+		{Currency: "usd", OrdersTotal: 2, PaidOrders: 2, GrossPaidAmount: decimal.RequireFromString("100"), RefundedAmount: decimal.RequireFromString("5"), ProductCostAmount: decimal.RequireFromString("40"), ProductCostCoveredOrders: 1, ProductCostUnknownOrders: 1, GatewayFeeAmount: decimal.RequireFromString("2"), ResellerMarginAmount: decimal.RequireFromString("10")},
+		{Currency: "eur", OrdersTotal: 1, PaidOrders: 1, GrossPaidAmount: decimal.RequireFromString("50"), ProductCostAmount: decimal.RequireFromString("20"), ProductCostCoveredOrders: 1, GatewayFeeAmount: decimal.RequireFromString("1")},
+	}})
+	resp, err := svc.GetPlatformProfit(context.Background(), reportingdomain.Query{Range: "today", Timezone: "UTC"})
+	if err != nil { t.Fatalf("GetPlatformProfit: %v", err) }
+	if len(resp.CurrencyRows) != 2 { t.Fatalf("want two currency rows, got %+v", resp.CurrencyRows) }
+	if resp.CurrencyRows[0].Currency != "USD" || resp.CurrencyRows[0].ContributionComplete || resp.CurrencyRows[0].ContributionAmount != nil { t.Fatalf("incomplete contribution must be hidden: %+v", resp.CurrencyRows[0]) }
+	if resp.CurrencyRows[1].Currency != "EUR" || !resp.CurrencyRows[1].ContributionComplete || resp.CurrencyRows[1].ContributionAmount == nil || *resp.CurrencyRows[1].ContributionAmount != "29.00" { t.Fatalf("unexpected complete contribution: %+v", resp.CurrencyRows[1]) }
+}
