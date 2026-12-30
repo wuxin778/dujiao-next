@@ -91,3 +91,11 @@ These are code-presence findings from the current repository. They are not a cla
 - Added a read-only platform profit overview endpoint at `GET /admin/finance/profit/overview`, registered behind the existing payment-compliance protected admin group. It returns currency-separated paid-order, refund, historical item-cost coverage, reseller margin and payment-fee snapshot metrics. Contribution is nullable when cost or fee coverage is incomplete.
 - Payment fee snapshots are explicitly treated as estimates: only merchant-absorbed fee policy is deducted; customer-surcharge policies are not treated as platform expense. Exceptions and currency mismatches remain visible as unknown counts.
 - The admin page is not yet built and CI has not run; do not treat the API as release-ready until tests and permission behavior are verified.
+
+
+## New supplier candidate: shop.malong.site
+
+- Added `docs/lingxu/MALONG-SUPPLIER-INTEGRATION.md` to record the initial due-diligence result and the required API/resale capability pack.
+- The supplied product-list URL is not readable through the public page fetcher. Exact-domain public search only surfaced a public post describing the site as an AI digital-goods shop; this does not prove API availability, operator identity, resale authorization or fulfilment terms.
+- Current upstream adapter factory supports only the Dujiao-Next protocol. The storefront URL cannot be connected as a supplier until official API documentation, auth/test credentials, catalogue/SKU, quote, order, status/fulfilment, refund and idempotency contracts are provided.
+- Status: `blocked_pending_supplier_api_pack`. Do not scrape private pages, bypass authentication, or pass customer ChatGPT session cookies/passwords/MFA to the supplier. Keep imported products draft/zero-stock until verification and resale permission.
