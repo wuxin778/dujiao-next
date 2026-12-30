@@ -37,7 +37,7 @@ These are code-presence findings from the current repository. They are not a cla
 5. Enforce zero available stock when supplier stock is unknown, stale or unmapped. Current storefront safeguard: upstream SKU stock older than 10 minutes, missing a sync timestamp, or timestamped in the future is treated as unavailable; missing/inactive/deleted product mappings also fail closed.
 6. Define procurement idempotency and uncertain-result handling: timeout -> `needs_review`; never blindly submit a second purchase.
 7. Record operator, timestamps and evidence for manual fulfilment.
-8. When an upstream purchase request ends in a transport error after submission, park it in `needs_review`; do not auto-retry or roll back the local customer order. An operator must verify the supplier portal before using the manual retry action.
+8. When an upstream purchase request ends in a transport error or an unclassified supplier response, park it in `needs_review`; do not auto-retry or roll back the local customer order. Automatic retries are limited to explicit safe-to-retry supplier codes (rate limiting / temporary unavailability). An operator must verify the supplier portal before using the manual retry action.
 
 ### P1 — financial truth and customer operations
 1. Preserve supplier cost and Lingxu retail price as separate values. Upstream price sync must never overwrite Lingxu retail price.
