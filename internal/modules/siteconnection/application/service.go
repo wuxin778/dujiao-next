@@ -124,6 +124,7 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 		PriceRoundingMode:  roundingMode,
 		CategoryMarkups:    normalizeCategoryMarkups(input.CategoryMarkups),
 		AutoSyncPrice:      input.AutoSyncPrice,
+		AutoSyncCostPrice:  input.AutoSyncCostPrice,
 	}
 
 	if err := s.connRepo.Create(conn); err != nil {
@@ -194,6 +195,9 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	}
 	if input.AutoSyncPrice != nil {
 		conn.AutoSyncPrice = *input.AutoSyncPrice
+	}
+	if input.AutoSyncCostPrice != nil {
+		conn.AutoSyncCostPrice = *input.AutoSyncCostPrice
 	}
 
 	if err := s.connRepo.Update(conn); err != nil {
