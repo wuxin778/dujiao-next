@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/constants"
@@ -222,6 +223,16 @@ func (h *Handler) GetProduct(c *gin.Context) {
 	})
 }
 
+const upstreamStockFreshnessWindow = 10 * time.Minute
+
+func isFreshUpstreamStock(syncedAt *time.Time, now time.Time) bool {
+	if syncedAt == nil || syncedAt.IsZero() {
+		return false
+	}
+	age := now.Sub(*syncedAt)
+	return age >= 0 && age <= upstreamStockFreshnessWindow
+}
+
 // applyUpstreamStockToProducts 为 upstream 类型商品的 SKU 填充上游库存数据
 // 从 SKU 映射中读取 UpstreamStock，写入 ProductSKU 的虚拟字段，供 computeSKUStock 使用
 func (h *Handler) applyUpstreamStockToProducts(products []productdomain.Product) {
@@ -233,7 +244,8 @@ func (h *Handler) applyUpstreamStockToProducts(products []productdomain.Product)
 		for j := range p.SKUs {
 			sku := &p.SKUs[j]
 			mapping, err := h.SKUMappings.GetByLocalSKUID(sku.ID)
-			if err != nil || mapping == nil {
+			if err != nil || mapping == nil || !mapping.UpstreamIsActive ||
+				!isFreshUpstreamStock(mapping.StockSyncedAt, time.Now()) {
 				sku.UpstreamStock = 0
 				continue
 			}
