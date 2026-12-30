@@ -3,6 +3,7 @@ package adminhttp
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	reportingdomain "github.com/dujiao-next/internal/modules/reporting/domain"
 	reportinghttp "github.com/dujiao-next/internal/modules/reporting/transport/http"
@@ -18,6 +19,7 @@ type AdminOperationsService interface {
 	GetOverview(ctx context.Context, input reportingdomain.Query) (*resellermodule.OperationsOverviewResponse, error)
 	GetFinance(ctx context.Context, input reportingdomain.Query) (*resellermodule.OperationsFinanceResponse, error)
 	GetPlatformProfit(ctx context.Context, input reportingdomain.Query) (*resellermodule.PlatformProfitResponse, error)
+	GetProductProfitRanking(ctx context.Context, input reportingdomain.Query, limit int) (*resellermodule.ProductProfitRankingResponse, error)
 }
 
 // AdminOperationsHandler 处理后台分销运营看板请求。
@@ -47,6 +49,24 @@ func (h *AdminOperationsHandler) GetOverview(c *gin.Context) {
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.dashboard_fetch_failed", err)
 		return
+	}
+	response.Success(c, data)
+}
+
+// GetProductProfitRanking 管理端商品利润排行，只读且不执行任何结算写入。
+func (h *AdminOperationsHandler) GetProductProfitRanking(c *gin.Context) {
+	input, err := reportinghttp.ParseQuery(c)
+	if err != nil { ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err); return }
+	limit := 20
+	if raw := c.Query("limit"); raw != "" {
+		parsed, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || parsed < 1 || parsed > 100 { ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil); return }
+		limit = parsed
+	}
+	data, err := h.service.GetProductProfitRanking(c.Request.Context(), input, limit)
+	if err != nil {
+		if errors.Is(err, reportingdomain.ErrRangeInvalid) { ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil); return }
+		ginutil.RespondError(c, response.CodeInternal, "error.dashboard_fetch_failed", err); return
 	}
 	response.Success(c, data)
 }
