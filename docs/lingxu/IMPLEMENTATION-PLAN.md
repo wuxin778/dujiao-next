@@ -86,3 +86,8 @@ These are code-presence findings from the current repository. They are not a cla
 - Confirmed order creation snapshots SKU cost into `order_items.cost_price`; the report must use that immutable line value and classify zero/missing historical cost as unknown.
 - The next implementation must be a separate permission-gated, read-only platform finance endpoint and view. It must include main-site and reseller orders, use paid-time windows, avoid parent/child double counting, select only effective successful payment fees, and show reseller margin separately.
 - Acceptance tests and policy checks in the contract are mandatory before profit figures are surfaced as complete.
+
+
+- Added a read-only platform profit overview endpoint at `GET /admin/finance/profit/overview`, registered behind the existing payment-compliance protected admin group. It returns currency-separated paid-order, refund, historical item-cost coverage, reseller margin and payment-fee snapshot metrics. Contribution is nullable when cost or fee coverage is incomplete.
+- Payment fee snapshots are explicitly treated as estimates: only merchant-absorbed fee policy is deducted; customer-surcharge policies are not treated as platform expense. Exceptions and currency mismatches remain visible as unknown counts.
+- The admin page is not yet built and CI has not run; do not treat the API as release-ready until tests and permission behavior are verified.
