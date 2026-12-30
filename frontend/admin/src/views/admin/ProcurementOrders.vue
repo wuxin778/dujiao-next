@@ -111,6 +111,7 @@ const stats = reactive({
   failed: 0,
   rejected: 0,
   fulfilled: 0,
+  needsReview: 0,
   other: 0, // 其他状态合计（accepted/submitted/canceled/refunded 等中间态），保证四细分卡 + other = total
 })
 
@@ -136,12 +137,14 @@ const fetchStats = async () => {
     const failed = Number(byStatus.failed ?? 0)
     const rejected = Number(byStatus.rejected ?? 0)
     const fulfilled = Number(byStatus.fulfilled ?? 0)
+    const needsReview = Number(byStatus.needs_review ?? 0)
     stats.total = total
     stats.pending = pending
     stats.failed = failed
     stats.rejected = rejected
     stats.fulfilled = fulfilled
-    stats.other = Math.max(0, total - pending - failed - rejected - fulfilled)
+    stats.needsReview = needsReview
+    stats.other = Math.max(0, total - pending - failed - rejected - fulfilled - needsReview)
   } catch {
     // 失败时保留旧值，避免与 list 已有数据冲突；list 失败会自带提示
   }
@@ -438,7 +441,7 @@ onMounted(() => {
     </div>
 
     <!-- Stats Cards -->
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
       <button
         type="button"
         class="rounded-xl border bg-card p-4 text-left transition-all hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -457,6 +460,15 @@ onMounted(() => {
       >
         <div class="text-xs font-medium text-amber-700">{{ t('procurement.stats.pending') }}</div>
         <div class="mt-1 text-2xl font-bold text-amber-700">{{ stats.pending }}</div>
+      </button>
+      <button
+        type="button"
+        class="rounded-xl border bg-amber-50/60 p-4 text-left transition-all hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+        :class="filters.status === 'needs_review' ? 'border-amber-400 ring-1 ring-amber-300' : 'border-amber-300'"
+        @click="selectStatusFilter('needs_review')"
+      >
+        <div class="text-xs font-medium text-amber-800">{{ t('procurement.stats.needsReview') }}</div>
+        <div class="mt-1 text-2xl font-bold text-amber-800">{{ stats.needsReview }}</div>
       </button>
       <button
         type="button"
