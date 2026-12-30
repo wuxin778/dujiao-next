@@ -43,6 +43,7 @@ const form = reactive({
   price_markup_percent: 0,
   price_rounding_mode: 'none',
   auto_sync_price: 'false',
+  auto_sync_cost_price: 'false',
 })
 const reapplyingId = ref<number | null>(null)
 
@@ -165,6 +166,7 @@ const resetForm = () => {
     price_markup_percent: 0,
     price_rounding_mode: 'none',
     auto_sync_price: 'false',
+    auto_sync_cost_price: 'false',
   })
   resetCategoryMarkups()
 }
@@ -204,6 +206,7 @@ const openEditModal = (conn: AdminSiteConnection) => {
     price_markup_percent: conn.price_markup_percent ?? 0,
     price_rounding_mode: conn.price_rounding_mode || 'none',
     auto_sync_price: conn.auto_sync_price ? 'true' : 'false',
+    auto_sync_cost_price: conn.auto_sync_cost_price ? 'true' : 'false',
   })
   resetCategoryMarkups(conn.category_markups)
   pricingSnapshot = pricingKey(buildPayload())
@@ -233,6 +236,7 @@ const buildPayload = () => {
     price_markup_percent: Number(form.price_markup_percent) || 0,
     price_rounding_mode: form.price_rounding_mode,
     auto_sync_price: form.auto_sync_price === 'true',
+    auto_sync_cost_price: form.auto_sync_cost_price === 'true',
     category_markups: buildCategoryMarkups(),
   }
 }
@@ -572,6 +576,19 @@ onMounted(() => {
                   </SelectContent>
                 </Select>
                 <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.autoSyncPriceHint') }}</p>
+              </div>
+              <div>
+                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.autoSyncCostPrice') }}</label>
+                <Select v-model="form.auto_sync_cost_price">
+                  <SelectTrigger class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="false">{{ t('admin.common.no') }}</SelectItem>
+                    <SelectItem value="true">{{ t('admin.common.yes') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.autoSyncCostPriceHint') }}</p>
               </div>
             </div>
 
