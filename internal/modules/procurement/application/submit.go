@@ -97,12 +97,19 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	}
 
 	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
 		errMsg := resp.ErrorMessage
 		if errMsg == "" {
 			errMsg = resp.ErrorCode
 		}
-		return s.handleSubmitFailure(procOrder, connection, errMsg, retryable)
+		switch {
+		case isRetryableErrorCode(resp.ErrorCode):
+			return s.handleSubmitFailure(procOrder, connection, errMsg, true)
+		case isNonRetryableErrorCode(resp.ErrorCode):
+			return s.handleSubmitFailure(procOrder, connection, errMsg, false)
+		default:
+			// Unknown supplier error codes are not proof that no order was created.
+			return s.markNeedsReview(procOrder, fmt.Sprintf("supplier returned an unclassified submission result (%s); verify supplier order before retry", errMsg))
+		}
 	}
 
 	// 成功：更新状态，重置 retry_count 用于轮询阶段
@@ -328,20 +335,33 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 	return fmt.Errorf("procurement rejected: %s", errMsg)
 }
 
-// isRetryableErrorCode 判断上游错误码是否可重试
+// isRetryableErrorCode 仅将明确表示请求未被处理的限流/维护错误列为可自动重试。
+// 对服务端错误、超时和未知错误不能证明供应商没有成单，必须进入人工核查。
 func isRetryableErrorCode(code string) bool {
+	safeRetryable := map[string]bool{
+		"rate_limited": true,
+		"too_many_requests": true,
+		"temporarily_unavailable": true,
+		"service_busy": true,
+		"upstream_busy": true,
+	}
+	return safeRetryable[strings.ToLower(strings.TrimSpace(code))]
+}
+
+// isNonRetryableErrorCode 是明确拒单或请求无效的供应商错误码。
+func isNonRetryableErrorCode(code string) bool {
 	nonRetryable := map[string]bool{
 		"insufficient_balance": true,
-		"payment_failed":       true,
-		"product_unavailable":  true,
-		"sku_unavailable":      true,
-		"invalid_request":      true,
-		"unauthorized":         true,
-		"forbidden":            true,
-		"duplicate_order":      true,
+		"payment_failed": true,
+		"product_unavailable": true,
+		"sku_unavailable": true,
+		"invalid_request": true,
+		"unauthorized": true,
+		"forbidden": true,
+		"duplicate_order": true,
 		"product_out_of_stock": true,
 	}
-	return !nonRetryable[strings.ToLower(strings.TrimSpace(code))]
+	return nonRetryable[strings.ToLower(strings.TrimSpace(code))]
 }
 
 // parseRetryIntervals 解析重试间隔配置（JSON 数组格式如 "[30,60,300]"）
