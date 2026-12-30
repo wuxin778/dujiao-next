@@ -214,3 +214,40 @@ func (r *siteConnectionRepoStub) ListActive() ([]siteconnectiondomain.Connection
 	}
 	return []siteconnectiondomain.Connection{*r.conn}, nil
 }
+
+
+func TestSiteConnectionServiceCreateStoresIndependentCostSync(t *testing.T) {
+	repo := &siteConnectionRepoStub{}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+
+	conn, err := svc.Create(siteconnectionapp.CreateInput{
+		Name: "lingxu supplier", BaseURL: "https://up.example.com",
+		ApiKey: "key", ApiSecret: "secret", AutoSyncPrice: false, AutoSyncCostPrice: true,
+	})
+	if err != nil {
+		t.Fatalf("create failed: %v", err)
+	}
+	if conn.AutoSyncPrice {
+		t.Fatal("retail price sync must remain disabled")
+	}
+	if !conn.AutoSyncCostPrice {
+		t.Fatal("expected independent cost sync to be enabled")
+	}
+}
+
+func TestSiteConnectionServiceUpdateStoresIndependentCostSync(t *testing.T) {
+	repo := &siteConnectionRepoStub{conn: newReapplyTestConn()}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+
+	enabled := true
+	conn, err := svc.Update(7, siteconnectionapp.UpdateInput{AutoSyncCostPrice: &enabled})
+	if err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if !conn.AutoSyncCostPrice {
+		t.Fatal("expected independent cost sync to be enabled")
+	}
+	if conn.AutoSyncPrice {
+		t.Fatal("cost sync update must not enable retail price sync")
+	}
+}
