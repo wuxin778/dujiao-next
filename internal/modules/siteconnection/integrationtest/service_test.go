@@ -75,6 +75,23 @@ func newReapplyTestConn() *siteconnectiondomain.Connection {
 		ExchangeRate:       decimal.NewFromInt(1),
 		PriceMarkupPercent: decimal.Zero,
 		PriceRoundingMode:  "none",
+		AutoSyncPrice:      true,
+	}
+}
+
+func TestSiteConnectionServiceUpdateSkipsReapplyWhenRetailSyncDisabled(t *testing.T) {
+	repo := &siteConnectionRepoStub{conn: newReapplyTestConn()}
+	repo.conn.AutoSyncPrice = false
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+	reapplier := &fakeMarkupReapplier{}
+	svc.SetMarkupReapplier(reapplier)
+
+	rate := 6.9
+	if _, err := svc.Update(7, siteconnectionapp.UpdateInput{ExchangeRate: &rate}); err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if len(reapplier.localCalls) != 0 || len(reapplier.calls) != 0 {
+		t.Fatalf("retail sync disabled must not trigger automatic repricing, local=%#v full=%#v", reapplier.localCalls, reapplier.calls)
 	}
 }
 
