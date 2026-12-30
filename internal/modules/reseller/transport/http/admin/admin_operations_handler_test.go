@@ -32,6 +32,10 @@ func (s operationsServiceStub) GetPlatformProfit(ctx context.Context, input repo
 	return &resellermodule.PlatformProfitResponse{}, s.err
 }
 
+func (s operationsServiceStub) GetProductProfitRanking(ctx context.Context, input reportingdomain.Query, limit int) (*resellermodule.ProductProfitRankingResponse, error) {
+	return &resellermodule.ProductProfitRankingResponse{}, s.err
+}
+
 func TestAdminOperationsHandlerOverview(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewAdminOperationsHandler(operationsServiceStub{
