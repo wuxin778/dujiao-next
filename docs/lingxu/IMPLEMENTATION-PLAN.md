@@ -78,3 +78,11 @@ These are code-presence findings from the current repository. They are not a cla
 - The proposed platform report is read-only and currency-separated. It distinguishes paid revenue, refund amount, snapshot product cost, gateway fee, contribution before channel commissions, reseller margin and affiliate commission.
 - Missing historical cost snapshots are unknown, never zero-cost goods. Parent/child orders and superseded payment attempts must not be double-counted.
 - Net profit remains undefined until tax, FX, fulfillment overhead, chargeback and commission timing policies are agreed. No financial ledger posting or checkout behavior changes in this phase.
+
+
+## Next finance implementation gate
+
+- Added `docs/lingxu/PLATFORM-PROFIT-REPORT-CONTRACT.md` after confirming that the existing reseller operations finance endpoint is intentionally reseller-scoped and cannot serve as whole-platform profit reporting.
+- Confirmed order creation snapshots SKU cost into `order_items.cost_price`; the report must use that immutable line value and classify zero/missing historical cost as unknown.
+- The next implementation must be a separate permission-gated, read-only platform finance endpoint and view. It must include main-site and reseller orders, use paid-time windows, avoid parent/child double counting, select only effective successful payment fees, and show reseller margin separately.
+- Acceptance tests and policy checks in the contract are mandatory before profit figures are surfaced as complete.
