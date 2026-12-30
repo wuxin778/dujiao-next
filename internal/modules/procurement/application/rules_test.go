@@ -117,7 +117,7 @@ func TestIsRetryableErrorCode(t *testing.T) {
 	}
 
 	notSafelyRetryable := []string{
-		"server_error", "timeout", "network_error", "unknown_error", "", "insufficient_balance",
+		"server_error", "timeout", "network_error", "unknown_error", "duplicate_order", "", "insufficient_balance",
 	}
 	for _, code := range notSafelyRetryable {
 		if isRetryableErrorCode(code) {
@@ -129,7 +129,7 @@ func TestIsRetryableErrorCode(t *testing.T) {
 func TestIsNonRetryableErrorCode(t *testing.T) {
 	nonRetryable := []string{
 		"insufficient_balance", "payment_failed", "product_unavailable", "sku_unavailable",
-		"invalid_request", "unauthorized", "forbidden", "duplicate_order", "product_out_of_stock",
+		"invalid_request", "unauthorized", "forbidden", "product_out_of_stock",
 	}
 	for _, code := range nonRetryable {
 		if !isNonRetryableErrorCode(code) {
