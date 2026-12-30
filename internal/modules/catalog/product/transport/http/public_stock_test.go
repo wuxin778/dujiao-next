@@ -2,6 +2,7 @@ package producthttp
 
 import (
 	"testing"
+	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -154,5 +155,47 @@ func TestPublicProductResponseRangeModeReturnsBucketOnly(t *testing.T) {
 	}
 	if sku.ManualStockTotal == 42 {
 		t.Fatalf("expected sku manual stock to be masked, got exact value %d", sku.ManualStockTotal)
+	}
+}
+
+
+func TestIsUpstreamStockFresh(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	fresh := now.Add(-5 * time.Minute)
+	stale := now.Add(-11 * time.Minute)
+	future := now.Add(time.Minute)
+
+	if !isUpstreamStockFresh(&fresh, now) {
+		t.Fatal("expected stock synced 5 minutes ago to be fresh")
+	}
+	if isUpstreamStockFresh(&stale, now) {
+		t.Fatal("expected stock synced 11 minutes ago to be stale")
+	}
+	if isUpstreamStockFresh(nil, now) {
+		t.Fatal("expected missing stock sync timestamp to be stale")
+	}
+	if isUpstreamStockFresh(&future, now) {
+		t.Fatal("expected future stock sync timestamp to be stale")
+	}
+}
+
+func TestMarkUpstreamProductSoldOutFailsClosed(t *testing.T) {
+	product := &productdomain.Product{
+		SKUs: []productdomain.ProductSKU{{
+			ID: 11, IsActive: true, UpstreamStock: 20,
+			ManualStockTotal: 20, AutoStockAvailable: 20,
+		}},
+	}
+	item := publicProductView{Product: *product}
+	markUpstreamProductSoldOut(&item)
+
+	if !item.IsSoldOut || item.StockStatus != constants.ProductStockStatusOutOfStock {
+		t.Fatalf("expected product to be sold out, status=%q sold_out=%v", item.StockStatus, item.IsSoldOut)
+	}
+	if item.ManualStockAvailable != 0 || item.AutoStockAvailable != 0 {
+		t.Fatalf("expected product-level stock to be zero, manual=%d auto=%d", item.ManualStockAvailable, item.AutoStockAvailable)
+	}
+	if got := item.Product.SKUs[0]; got.UpstreamStock != 0 || got.ManualStockTotal != 0 || got.AutoStockAvailable != 0 {
+		t.Fatalf("expected SKU stock to be zeroed, got upstream=%d manual=%d auto=%d", got.UpstreamStock, got.ManualStockTotal, got.AutoStockAvailable)
 	}
 }
