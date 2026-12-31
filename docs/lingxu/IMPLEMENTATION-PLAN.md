@@ -153,3 +153,12 @@ Still blocked:
 - GitHub Actions currently returns zero workflow runs and zero commit status checks for this repository/branch. The code connector exposes read-only workflow inspection and no workflow-dispatch/write action, so CI cannot be started from this session.
 - No server OS, deployment credentials, database connection or confirmed staging target is available in this task context. Do not deploy or modify production until a staging target is established.
 - Required validation remains: gofmt, go vet, go test ./..., admin tests/typecheck/build, user frontend tests/build and fullstack release build.
+
+
+## 2026-12-31 execution log: finance report RBAC correction
+
+- Code review found the new profit report endpoints were registered and the admin menu carried permission keys, but the immutable built-in `finance` role did not include either GET permission. Finance-role users could therefore be blocked from the new pages despite the pages being visible in the intended finance workflow.
+- Added explicit read-only policies for `GET /admin/finance/profit/overview` and `GET /admin/finance/profit/products` to the built-in finance role.
+- Added authorization regression coverage: finance role is allowed to read both reports; readonly_auditor is denied.
+- No write permission was added. No recharge, wallet, payment, checkout, pricing or production configuration changed.
+- Tests have been committed but not executed in this environment. CI remains unavailable from the current GitHub connection; verify with `go test ./internal/authz ./internal/app/httpserver` and the full CI workflow before staging.
