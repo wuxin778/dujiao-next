@@ -162,3 +162,33 @@ Still blocked:
 - Added authorization regression coverage: finance role is allowed to read both reports; readonly_auditor is denied.
 - No write permission was added. No recharge, wallet, payment, checkout, pricing or production configuration changed.
 - Tests have been committed but not executed in this environment. CI remains unavailable from the current GitHub connection; verify with `go test ./internal/authz ./internal/app/httpserver` and the full CI workflow before staging.
+
+
+## 2026-12-31 deployment readiness assessment
+
+### Target and isolation
+- Continue replacing the legacy Lingxu AI implementation with Dujiao-Next on `lingxu-commerce-custom`.
+- Existing legacy frontend: `lingxu-ai.pages.dev`; existing domain/DNS arrangement: Cloudflare DNS, `tiankong777888.kdns.fr`.
+- Keep the legacy site and its Workers backend untouched. Do not repoint DNS or overwrite the Pages project during staging.
+
+### Runtime compatibility
+- This repository's release target is a single full-stack Go server on port 8080. The Dockerfile builds admin and customer Vue SPAs, embeds both into the Go binary, and runs the server container.
+- A Cloudflare Pages-only static deployment is not a complete deployment target for this application: it does not provide the required long-running Go server and database runtime. Use a separate Linux host/container runtime for the Dujiao-Next server; Cloudflare can remain DNS/proxy/TLS.
+- Do not try to publish this Go backend as a static Pages site or point the existing production hostname at an unverified runtime.
+
+### Blocking prerequisites
+- Hosting provider, server IP/hostname, Linux distribution/version, and an authorized SSH or provider-console deployment path have not been supplied/confirmed.
+- No deployment credential or server session is available to this GitHub repository-editing session.
+- The repository currently reports zero GitHub Actions runs. A branch CI workflow exists, but its jobs have not been observed running; tests and image build are therefore not verified.
+- The previous legacy Cloudflare Pages V5 deployment failed and must not be mistaken for a successful Dujiao-Next deployment.
+
+### Safe rollout sequence
+1. Establish a separate staging host/runtime and staging hostname while preserving the legacy Pages site.
+2. Build and test the full-stack Docker image from the exact reviewed branch head.
+3. Configure unique production-grade app/JWT/user-JWT secrets, database persistence, Redis/queue as required, uploads/log persistence, trusted proxy ranges, CORS, and a non-default admin path. Never commit secrets.
+4. Start Dujiao-Next on an isolated port/host and verify health, customer storefront, admin login, RBAC, order read paths and read-only profit reports.
+5. Keep recharge/payment disabled or unchanged until separately authorized and tested; do not import or mutate production customer/order/payment data.
+6. Only after staging acceptance, prepare a controlled DNS cutover with rollback to the existing legacy site.
+
+### Current deployment state
+- Preparation/documentation only. No server was accessed, no container was started, no DNS or Cloudflare project was changed, and no production deployment occurred.
