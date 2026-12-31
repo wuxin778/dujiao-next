@@ -2,6 +2,7 @@ package producthttp
 
 import (
 	"strings"
+	"time"
 
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 
@@ -103,14 +104,23 @@ func (h *PublicHandler) decorateProductStock(product *productdomain.Product, ite
 }
 
 // decorateUpstreamStock 根据 SKU 映射的上游库存信息填充商品及 SKU 级库存状态
+const upstreamStockFreshnessWindow = 10 * time.Minute
+
+func isUpstreamStockFresh(syncedAt *time.Time, now time.Time) bool {
+	if syncedAt == nil || syncedAt.IsZero() {
+		return false
+	}
+	age := now.Sub(*syncedAt)
+	return age >= 0 && age <= upstreamStockFreshnessWindow
+}
+
 func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, item *publicProductView) {
-	// 通过本地商品 ID 查找 product mapping
+	// 上游商品必须存在有效映射；映射丢失、上游下架或查询异常时一律 fail closed。
 	mapping, err := h.mappings.GetByLocalProductID(product.ID)
-	if err != nil || mapping == nil {
-		// 没有映射记录，降级为显示有库存（避免误售罄）
-		item.Product.FulfillmentType = constants.FulfillmentTypeManual
-		item.StockStatus = constants.ProductStockStatusInStock
-		item.IsSoldOut = false
+	if err != nil || mapping == nil || !mapping.IsActive ||
+		mapping.UpstreamStatus == mappingdomain.UpstreamStatusInactive ||
+		mapping.UpstreamStatus == mappingdomain.UpstreamStatusDeleted {
+		markUpstreamProductSoldOut(item)
 		return
 	}
 
@@ -124,8 +134,7 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 	// 获取该映射下的所有 SKU 映射
 	skuMappings, err := h.skuMappings.ListByProductMapping(mapping.ID)
 	if err != nil || len(skuMappings) == 0 {
-		item.StockStatus = constants.ProductStockStatusInStock
-		item.IsSoldOut = false
+		markUpstreamProductSoldOut(item)
 		return
 	}
 
@@ -144,6 +153,10 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 		sku := &item.Product.SKUs[i]
 		sm, ok := skuMappingByLocal[sku.ID]
 		if !ok || !sm.UpstreamIsActive {
+			sku.UpstreamStock = 0
+			continue
+		}
+		if !isUpstreamStockFresh(sm.StockSyncedAt, time.Now()) {
 			sku.UpstreamStock = 0
 			continue
 		}
@@ -197,4 +210,23 @@ func (h *PublicHandler) decorateUpstreamStock(product *productdomain.Product, it
 
 	item.StockStatus = domaincatalog.StorefrontStockPolicy().Status(int64(totalStock))
 	item.IsSoldOut = item.StockStatus == constants.ProductStockStatusOutOfStock
+}
+
+func markUpstreamProductSoldOut(item *publicProductView) {
+	if item == nil {
+		return
+	}
+	item.ManualStockAvailable = 0
+	item.AutoStockAvailable = 0
+	item.AutoStockTotal = 0
+	item.AutoStockLocked = 0
+	item.AutoStockSold = 0
+	item.StockStatus = constants.ProductStockStatusOutOfStock
+	item.IsSoldOut = true
+	for i := range item.Product.SKUs {
+		sku := &item.Product.SKUs[i]
+		sku.UpstreamStock = 0
+		sku.ManualStockTotal = 0
+		sku.AutoStockAvailable = 0
+	}
 }

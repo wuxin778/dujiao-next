@@ -75,6 +75,23 @@ func newReapplyTestConn() *siteconnectiondomain.Connection {
 		ExchangeRate:       decimal.NewFromInt(1),
 		PriceMarkupPercent: decimal.Zero,
 		PriceRoundingMode:  "none",
+		AutoSyncPrice:      true,
+	}
+}
+
+func TestSiteConnectionServiceUpdateSkipsReapplyWhenRetailSyncDisabled(t *testing.T) {
+	repo := &siteConnectionRepoStub{conn: newReapplyTestConn()}
+	repo.conn.AutoSyncPrice = false
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+	reapplier := &fakeMarkupReapplier{}
+	svc.SetMarkupReapplier(reapplier)
+
+	rate := 6.9
+	if _, err := svc.Update(7, siteconnectionapp.UpdateInput{ExchangeRate: &rate}); err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if len(reapplier.localCalls) != 0 || len(reapplier.calls) != 0 {
+		t.Fatalf("retail sync disabled must not trigger automatic repricing, local=%#v full=%#v", reapplier.localCalls, reapplier.calls)
 	}
 }
 
@@ -213,4 +230,41 @@ func (r *siteConnectionRepoStub) ListActive() ([]siteconnectiondomain.Connection
 		return nil, nil
 	}
 	return []siteconnectiondomain.Connection{*r.conn}, nil
+}
+
+
+func TestSiteConnectionServiceCreateStoresIndependentCostSync(t *testing.T) {
+	repo := &siteConnectionRepoStub{}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+
+	conn, err := svc.Create(siteconnectionapp.CreateInput{
+		Name: "lingxu supplier", BaseURL: "https://up.example.com",
+		ApiKey: "key", ApiSecret: "secret", AutoSyncPrice: false, AutoSyncCostPrice: true,
+	})
+	if err != nil {
+		t.Fatalf("create failed: %v", err)
+	}
+	if conn.AutoSyncPrice {
+		t.Fatal("retail price sync must remain disabled")
+	}
+	if !conn.AutoSyncCostPrice {
+		t.Fatal("expected independent cost sync to be enabled")
+	}
+}
+
+func TestSiteConnectionServiceUpdateStoresIndependentCostSync(t *testing.T) {
+	repo := &siteConnectionRepoStub{conn: newReapplyTestConn()}
+	svc := siteconnectionapp.NewService(repo, "test-secret-key", t.TempDir())
+
+	enabled := true
+	conn, err := svc.Update(7, siteconnectionapp.UpdateInput{AutoSyncCostPrice: &enabled})
+	if err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if !conn.AutoSyncCostPrice {
+		t.Fatal("expected independent cost sync to be enabled")
+	}
+	if conn.AutoSyncPrice {
+		t.Fatal("cost sync update must not enable retail price sync")
+	}
 }

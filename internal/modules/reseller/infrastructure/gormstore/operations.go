@@ -45,6 +45,155 @@ func (r *Store) GetOverview(startAt, endAt time.Time) (resellercontract.Operatio
 	return out, nil
 }
 
+// GetProductProfitRanking 按商品/SKU 汇总已支付主订单的销售表现，使用订单项历史成本快照。
+func (r *Store) GetProductProfitRanking(startAt, endAt time.Time, limit int) ([]resellercontract.ProductProfitRankingRow, error) {
+	if r == nil || r.db == nil { return []resellercontract.ProductProfitRankingRow{}, nil }
+	if limit < 1 { limit = 20 }
+	if limit > 100 { limit = 100 }
+	paidStatuses := resellerOperationsPaidStatuses()
+	type aggregate struct {
+		ProductID uint
+		SKUID uint
+		Currency string
+		Orders int64
+		Quantity int64
+		GrossRevenue decimal.Decimal
+		ProductCost decimal.Decimal
+		GrossProfit decimal.Decimal
+		UnknownCostLines int64
+	}
+	rows := make([]aggregate, 0)
+	err := r.db.Table("order_items AS oi").
+		Select("oi.product_id AS product_id, oi.sku_id AS sku_id, report_orders.currency AS currency, COUNT(DISTINCT report_orders.id) AS orders, COALESCE(SUM(oi.quantity), 0) AS quantity, COALESCE(SUM(oi.total_price - oi.coupon_discount_amount), 0) AS gross_revenue, COALESCE(SUM(CASE WHEN oi.cost_price > 0 AND oi.quantity > 0 THEN oi.cost_price * oi.quantity ELSE 0 END), 0) AS product_cost, COALESCE(SUM((oi.total_price - oi.coupon_discount_amount) - (oi.cost_price * oi.quantity)), 0) AS gross_profit, SUM(CASE WHEN oi.cost_price <= 0 OR oi.quantity <= 0 THEN 1 ELSE 0 END) AS unknown_cost_lines").
+		Joins("JOIN orders AS line_orders ON line_orders.id = oi.order_id AND line_orders.deleted_at IS NULL").
+		Joins("JOIN orders AS report_orders ON report_orders.id = CASE WHEN line_orders.parent_id IS NULL THEN line_orders.id ELSE line_orders.parent_id END AND report_orders.deleted_at IS NULL").
+		Where("oi.deleted_at IS NULL AND report_orders.parent_id IS NULL AND report_orders.paid_at >= ? AND report_orders.paid_at < ? AND report_orders.status IN ?", startAt, endAt, paidStatuses).
+		Group("oi.product_id, oi.sku_id, report_orders.currency").
+		Order("CASE WHEN SUM(CASE WHEN oi.cost_price <= 0 OR oi.quantity <= 0 THEN 1 ELSE 0 END) = 0 THEN 0 ELSE 1 END ASC, gross_profit DESC, gross_revenue DESC").
+		Limit(limit).Scan(&rows).Error
+	if err != nil { return nil, err }
+	out := make([]resellercontract.ProductProfitRankingRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, resellercontract.ProductProfitRankingRow{
+			ProductID: row.ProductID, SKUID: row.SKUID, Currency: resellerOperationsNormalizeCurrency(row.Currency),
+			Orders: row.Orders, Quantity: row.Quantity, GrossRevenue: row.GrossRevenue.Round(2),
+			ProductCost: row.ProductCost.Round(2), GrossProfit: row.GrossProfit.Round(2), UnknownCostLines: row.UnknownCostLines,
+		})
+	}
+	return out, nil
+}
+
+// GetPlatformProfit 汇总全站主订单的收入、历史成本快照、支付手续费和分销差价。
+// 成本/手续费覆盖不完整时保留异常计数，由应用层将贡献额标记为不完整。
+func (r *Store) GetPlatformProfit(startAt, endAt time.Time) ([]resellercontract.PlatformProfitCurrencyRow, error) {
+	if r == nil || r.db == nil { return []resellercontract.PlatformProfitCurrencyRow{}, nil }
+	paidStatuses := resellerOperationsPaidStatuses()
+	type aggregate struct {
+		Currency string
+		OrdersTotal int64
+		PaidOrders int64
+		GrossPaidAmount decimal.Decimal
+		RefundedAmount decimal.Decimal
+	}
+	var orders []aggregate
+	if err := r.db.Model(&orderdomain.Order{}).
+		Select("currency, COUNT(1) AS orders_total, SUM(CASE WHEN status IN ? THEN 1 ELSE 0 END) AS paid_orders, COALESCE(SUM(CASE WHEN status IN ? THEN total_amount ELSE 0 END), 0) AS gross_paid_amount, COALESCE(SUM(CASE WHEN status IN ? THEN refunded_amount ELSE 0 END), 0) AS refunded_amount", paidStatuses, paidStatuses, paidStatuses).
+		Where("deleted_at IS NULL AND parent_id IS NULL AND paid_at >= ? AND paid_at < ?", startAt, endAt).
+		Group("currency").Scan(&orders).Error; err != nil { return nil, err }
+
+	out := make(map[string]*resellercontract.PlatformProfitCurrencyRow, len(orders))
+	for _, row := range orders {
+		currency := resellerOperationsNormalizeCurrency(row.Currency)
+		if currency == "" { currency = "UNKNOWN" }
+		out[currency] = &resellercontract.PlatformProfitCurrencyRow{Currency: currency, OrdersTotal: row.OrdersTotal, PaidOrders: row.PaidOrders, GrossPaidAmount: row.GrossPaidAmount.Round(2), RefundedAmount: row.RefundedAmount.Round(2)}
+	}
+	if len(out) == 0 { return []resellercontract.PlatformProfitCurrencyRow{}, nil }
+
+	// 子订单商品行归集到父订单；独立订单仍归集到自身。仅统计本期已支付主订单。
+	type costAggregate struct {
+		Currency string
+		ReportOrderID uint
+		Cost decimal.Decimal
+		HasUnknown bool
+	}
+	var costs []costAggregate
+	if err := r.db.Table("order_items AS oi").
+		Select("report_orders.currency AS currency, CASE WHEN line_orders.parent_id IS NULL THEN line_orders.id ELSE line_orders.parent_id END AS report_order_id, COALESCE(SUM(oi.cost_price * oi.quantity), 0) AS cost, MAX(CASE WHEN oi.cost_price <= 0 OR oi.quantity <= 0 THEN 1 ELSE 0 END) AS has_unknown").
+		Joins("JOIN orders AS line_orders ON line_orders.id = oi.order_id AND line_orders.deleted_at IS NULL").
+		Joins("JOIN orders AS report_orders ON report_orders.id = CASE WHEN line_orders.parent_id IS NULL THEN line_orders.id ELSE line_orders.parent_id END AND report_orders.deleted_at IS NULL").
+		Where("report_orders.parent_id IS NULL AND report_orders.paid_at >= ? AND report_orders.paid_at < ? AND report_orders.status IN ?", startAt, endAt, paidStatuses).
+		Where("oi.deleted_at IS NULL").
+		Group("report_orders.currency, report_order_id").Scan(&costs).Error; err != nil { return nil, err }
+	type costCoverage struct { Currency string; Cost decimal.Decimal; Unknown bool }
+	coverage := map[uint]costCoverage{}
+	for _, row := range costs { coverage[row.ReportOrderID] = costCoverage{Currency: resellerOperationsNormalizeCurrency(row.Currency), Cost: row.Cost.Round(2), Unknown: row.HasUnknown} }
+	// 按币种汇总成本，同时逐单计算未知成本订单数。
+	for currency, target := range out {
+		var ids []uint
+		if err := r.db.Model(&orderdomain.Order{}).Where("deleted_at IS NULL AND parent_id IS NULL AND paid_at >= ? AND paid_at < ? AND status IN ? AND UPPER(currency) = ?", startAt, endAt, paidStatuses, currency).Pluck("id", &ids).Error; err != nil { return nil, err }
+		for _, id := range ids {
+			entry, ok := coverage[id]
+			if !ok || entry.Unknown { target.ProductCostUnknownOrders++; continue }
+			target.ProductCostCoveredOrders++
+			target.ProductCostAmount = target.ProductCostAmount.Add(entry.Cost)
+		}
+		target.ProductCostAmount = target.ProductCostAmount.Round(2)
+	}
+
+	type feeAggregate struct {
+		OrderID uint
+		Currency string
+		FeePolicy string
+		ExceptionCode string
+		Fee decimal.Decimal
+		Count int64
+	}
+	var fees []feeAggregate
+	if err := r.db.Table("payments").
+		Select("order_id, MAX(currency) AS currency, MAX(fee_policy) AS fee_policy, MAX(exception_code) AS exception_code, COALESCE(SUM(CASE WHEN fee_policy = ? THEN fee_amount ELSE 0 END), 0) AS fee, COUNT(1) AS count", constants.PaymentFeePolicyMerchantAbsorbed).
+		Where("deleted_at IS NULL AND status = ? AND superseded_at IS NULL AND paid_at >= ? AND paid_at < ?", constants.PaymentStatusSuccess, startAt, endAt).
+		Group("order_id").Scan(&fees).Error; err != nil { return nil, err }
+	feeByOrder := map[uint]feeAggregate{}
+	for _, row := range fees { feeByOrder[row.OrderID] = row }
+	for currency, target := range out {
+		var ids []struct { ID uint; OnlinePaid decimal.Decimal }
+		if err := r.db.Model(&orderdomain.Order{}).Select("id, online_paid_amount").Where("deleted_at IS NULL AND parent_id IS NULL AND paid_at >= ? AND paid_at < ? AND status IN ? AND UPPER(currency) = ?", startAt, endAt, paidStatuses, currency).Scan(&ids).Error; err != nil { return nil, err }
+		for _, order := range ids {
+			if order.OnlinePaid.LessThanOrEqual(decimal.Zero) { continue }
+			fee, ok := feeByOrder[order.ID]
+			if !ok || fee.Count != 1 || resellerOperationsNormalizeCurrency(fee.Currency) != currency || strings.TrimSpace(fee.ExceptionCode) != "" {
+				target.GatewayFeeUnknownOrders++
+				continue
+			}
+			switch fee.FeePolicy {
+			case constants.PaymentFeePolicyMerchantAbsorbed:
+				target.GatewayFeeAmount = target.GatewayFeeAmount.Add(fee.Fee)
+			case constants.PaymentFeePolicyCustomerSurcharge, constants.PaymentFeePolicyLegacyCustomerSurcharge, constants.PaymentFeePolicyNone:
+				// 用户承担的附加费不是平台成本；none 表示无手续费快照。
+			default:
+				if fee.Fee.IsPositive() { target.GatewayFeeUnknownOrders++ }
+			}
+		}
+		target.GatewayFeeAmount = target.GatewayFeeAmount.Round(2)
+	}
+	// 分销差价快照是平台渠道成本；不读取分销账本，避免同一利润重复扣减。
+	type resellerAggregate struct { Currency string; Amount decimal.Decimal }
+	var resellerRows []resellerAggregate
+	if err := r.db.Table("reseller_order_snapshots AS ros").
+		Select("orders.currency AS currency, COALESCE(SUM(ros.profit_amount), 0) AS amount").
+		Joins("JOIN orders ON orders.id = ros.order_id AND orders.deleted_at IS NULL").
+		Where("ros.deleted_at IS NULL AND ros.profit_eligible = ? AND orders.parent_id IS NULL AND orders.paid_at >= ? AND orders.paid_at < ? AND orders.status IN ?", true, startAt, endAt, paidStatuses).
+		Group("orders.currency").Scan(&resellerRows).Error; err != nil { return nil, err }
+	for _, row := range resellerRows {
+		currency := resellerOperationsNormalizeCurrency(row.Currency)
+		if target := out[currency]; target != nil { target.ResellerMarginAmount = row.Amount.Round(2) }
+	}
+	result := make([]resellercontract.PlatformProfitCurrencyRow, 0, len(out))
+	for _, row := range out { result = append(result, *row) }
+	sort.Slice(result, func(i, j int) bool { return result[i].Currency < result[j].Currency })
+	return result, nil
+}
+
 func (r *Store) GetFinance(startAt, endAt time.Time) (resellercontract.OperationsFinanceRowSet, error) {
 	out := resellercontract.OperationsFinanceRowSet{
 		PeriodCurrencyRows:  []resellercontract.OperationsPeriodCurrencyRow{},

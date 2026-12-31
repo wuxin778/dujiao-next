@@ -97,6 +97,7 @@ const statusOptions = [
   { value: 'accepted', key: 'procurement.status.accepted' },
   { value: 'rejected', key: 'procurement.status.rejected' },
   { value: 'failed', key: 'procurement.status.failed' },
+  { value: 'needs_review', key: 'procurement.status.needs_review' },
   { value: 'partially_refunded', key: 'procurement.status.partially_refunded' },
   { value: 'fulfilled', key: 'procurement.status.fulfilled' },
   { value: 'refunded', key: 'procurement.status.refunded' },
@@ -110,6 +111,7 @@ const stats = reactive({
   failed: 0,
   rejected: 0,
   fulfilled: 0,
+  needsReview: 0,
   other: 0, // 其他状态合计（accepted/submitted/canceled/refunded 等中间态），保证四细分卡 + other = total
 })
 
@@ -135,12 +137,14 @@ const fetchStats = async () => {
     const failed = Number(byStatus.failed ?? 0)
     const rejected = Number(byStatus.rejected ?? 0)
     const fulfilled = Number(byStatus.fulfilled ?? 0)
+    const needsReview = Number(byStatus.needs_review ?? 0)
     stats.total = total
     stats.pending = pending
     stats.failed = failed
     stats.rejected = rejected
     stats.fulfilled = fulfilled
-    stats.other = Math.max(0, total - pending - failed - rejected - fulfilled)
+    stats.needsReview = needsReview
+    stats.other = Math.max(0, total - pending - failed - rejected - fulfilled - needsReview)
   } catch {
     // 失败时保留旧值，避免与 list 已有数据冲突；list 失败会自带提示
   }
@@ -235,7 +239,9 @@ const closeDetail = () => {
 
 const handleRetry = async (order: ProcurementOrderWithRelations) => {
   const confirmed = await confirmAction({
-    description: t('procurement.actions.retryConfirm', { id: order.id }),
+    description: order.status === 'needs_review'
+      ? t('procurement.actions.needsReviewRetryConfirm', { id: order.id })
+      : t('procurement.actions.retryConfirm', { id: order.id }),
     confirmText: t('procurement.actions.retry'),
   })
   if (!confirmed) return
@@ -283,6 +289,7 @@ const statusBadgeClass = (status: string) => {
     case 'accepted': return 'text-sky-700 border-sky-200 bg-sky-50'
     case 'rejected': return 'text-red-700 border-red-200 bg-red-50'
     case 'failed': return 'text-red-700 border-red-200 bg-red-50'
+    case 'needs_review': return 'text-amber-800 border-amber-300 bg-amber-50'
     case 'partially_refunded': return 'text-orange-700 border-orange-200 bg-orange-50'
     case 'fulfilled': return 'text-emerald-700 border-emerald-200 bg-emerald-50'
     case 'completed': return 'text-emerald-700 border-emerald-200 bg-emerald-50'
@@ -296,7 +303,7 @@ const statusIcon = (status: string) => {
   switch (status) {
     case 'pending': return 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' // clock
     case 'accepted': return 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' // check circle
-    case 'rejected': case 'failed': return 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' // exclamation
+    case 'rejected': case 'failed': case 'needs_review': return 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' // exclamation
     case 'fulfilled': case 'completed': return 'M5 13l4 4L19 7' // check
     case 'partially_refunded': case 'refunded': return 'M3 10h12M3 14h9m7-9v14l-3-2-3 2V5a1 1 0 011-1h4a1 1 0 011 1z' // refund
     case 'canceled': return 'M6 18L18 6M6 6l12 12' // x
@@ -410,7 +417,7 @@ const profitClass = (order: ProcurementOrderWithRelations) => {
   return parseFloat(p) >= 0 ? 'text-emerald-600' : 'text-red-600'
 }
 
-const canRetry = (status: string) => ['failed', 'rejected'].includes(status)
+const canRetry = (status: string) => ['failed', 'rejected', 'needs_review'].includes(status)
 const canCancel = (status: string) => ['pending', 'submitted', 'accepted', 'failed'].includes(status)
 
 onMounted(() => {
@@ -434,7 +441,7 @@ onMounted(() => {
     </div>
 
     <!-- Stats Cards -->
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
       <button
         type="button"
         class="rounded-xl border bg-card p-4 text-left transition-all hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -453,6 +460,15 @@ onMounted(() => {
       >
         <div class="text-xs font-medium text-amber-700">{{ t('procurement.stats.pending') }}</div>
         <div class="mt-1 text-2xl font-bold text-amber-700">{{ stats.pending }}</div>
+      </button>
+      <button
+        type="button"
+        class="rounded-xl border bg-amber-50/60 p-4 text-left transition-all hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+        :class="filters.status === 'needs_review' ? 'border-amber-400 ring-1 ring-amber-300' : 'border-amber-300'"
+        @click="selectStatusFilter('needs_review')"
+      >
+        <div class="text-xs font-medium text-amber-800">{{ t('procurement.stats.needsReview') }}</div>
+        <div class="mt-1 text-2xl font-bold text-amber-800">{{ stats.needsReview }}</div>
       </button>
       <button
         type="button"

@@ -420,6 +420,7 @@ const (
 	ProcurementStatusAccepted          = "accepted"
 	ProcurementStatusRejected          = "rejected"
 	ProcurementStatusFailed            = "failed"
+	ProcurementStatusNeedsReview       = "needs_review"
 	ProcurementStatusPartiallyRefunded = "partially_refunded"
 	ProcurementStatusFulfilled         = "fulfilled"
 	ProcurementStatusCompleted         = "completed"

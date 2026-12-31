@@ -91,16 +91,25 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 
 	resp, err := connection.CreateOrder(ctx, req)
 	if err != nil {
-		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), true)
+		// A transport failure is ambiguous: the supplier may have accepted and charged
+		// the order before the response was lost. Never automatically submit it again.
+		return s.markNeedsReview(procOrder, fmt.Sprintf("upstream submission result is unknown; verify supplier order before retry: %v", err))
 	}
 
 	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
 		errMsg := resp.ErrorMessage
 		if errMsg == "" {
 			errMsg = resp.ErrorCode
 		}
-		return s.handleSubmitFailure(procOrder, connection, errMsg, retryable)
+		switch {
+		case isRetryableErrorCode(resp.ErrorCode):
+			return s.handleSubmitFailure(procOrder, connection, errMsg, true)
+		case isNonRetryableErrorCode(resp.ErrorCode):
+			return s.handleSubmitFailure(procOrder, connection, errMsg, false)
+		default:
+			// Unknown supplier error codes are not proof that no order was created.
+			return s.markNeedsReview(procOrder, fmt.Sprintf("supplier returned an unclassified submission result (%s); verify supplier order before retry", errMsg))
+		}
 	}
 
 	// 成功：更新状态，重置 retry_count 用于轮询阶段
@@ -233,6 +242,31 @@ func (s *Service) notifyProcurementFailure(procOrder *procurementdomain.Order, e
 	_ = s.notifications.NotifyFailure(procOrder, errMsg)
 }
 
+// markNeedsReview records an ambiguous supplier submission without retrying or
+// rolling back the customer order. An operator must verify the supplier portal first.
+func (s *Service) markNeedsReview(procOrder *procurementdomain.Order, errMsg string) error {
+	now := time.Now()
+	updated, err := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, constants.ProcurementStatusNeedsReview, map[string]interface{}{
+		"next_retry_at": nil,
+		"error_message": errMsg,
+		"updated_at": now,
+	})
+	if err != nil {
+		return fmt.Errorf("mark procurement needs review: %w", err)
+	}
+	if !updated {
+		return nil
+	}
+	logger.Errorw("procurement_submit_result_unknown_manual_review_required",
+		"procurement_order_id", procOrder.ID,
+		"local_order_id", procOrder.LocalOrderID,
+		"trace_id", procOrder.TraceID,
+		"error", errMsg,
+	)
+	s.notifyProcurementFailure(procOrder, errMsg)
+	return nil
+}
+
 // handleSubmitFailure 处理提交失败
 func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connection procurementcontract.UpstreamConnection, errMsg string, retryable bool) error {
 	now := time.Now()
@@ -301,20 +335,32 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 	return fmt.Errorf("procurement rejected: %s", errMsg)
 }
 
-// isRetryableErrorCode 判断上游错误码是否可重试
+// isRetryableErrorCode 仅将明确表示请求未被处理的限流/维护错误列为可自动重试。
+// 对服务端错误、超时和未知错误不能证明供应商没有成单，必须进入人工核查。
 func isRetryableErrorCode(code string) bool {
+	safeRetryable := map[string]bool{
+		"rate_limited": true,
+		"too_many_requests": true,
+		"temporarily_unavailable": true,
+		"service_busy": true,
+		"upstream_busy": true,
+	}
+	return safeRetryable[strings.ToLower(strings.TrimSpace(code))]
+}
+
+// isNonRetryableErrorCode 是明确拒单或请求无效的供应商错误码。
+func isNonRetryableErrorCode(code string) bool {
 	nonRetryable := map[string]bool{
 		"insufficient_balance": true,
-		"payment_failed":       true,
-		"product_unavailable":  true,
-		"sku_unavailable":      true,
-		"invalid_request":      true,
-		"unauthorized":         true,
-		"forbidden":            true,
-		"duplicate_order":      true,
+		"payment_failed": true,
+		"product_unavailable": true,
+		"sku_unavailable": true,
+		"invalid_request": true,
+		"unauthorized": true,
+		"forbidden": true,
 		"product_out_of_stock": true,
 	}
-	return !nonRetryable[strings.ToLower(strings.TrimSpace(code))]
+	return nonRetryable[strings.ToLower(strings.TrimSpace(code))]
 }
 
 // parseRetryIntervals 解析重试间隔配置（JSON 数组格式如 "[30,60,300]"）

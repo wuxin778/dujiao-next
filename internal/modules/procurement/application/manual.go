@@ -20,7 +20,7 @@ func (s *Service) RetryManual(id uint) error {
 		return procurementcontract.ErrNotFound
 	}
 
-	if procOrder.Status != "failed" && procOrder.Status != "rejected" {
+	if procOrder.Status != "failed" && procOrder.Status != "rejected" && procOrder.Status != constants.ProcurementStatusNeedsReview {
 		return procurementcontract.ErrStatusInvalid
 	}
 
@@ -41,6 +41,8 @@ func (s *Service) RetryManual(id uint) error {
 
 	logger.Infow("procurement_manual_retry",
 		"procurement_order_id", procOrder.ID,
+		"previous_status", procOrder.Status,
+		"manual_review_retry", procOrder.Status == constants.ProcurementStatusNeedsReview,
 	)
 
 	if s.queue != nil {

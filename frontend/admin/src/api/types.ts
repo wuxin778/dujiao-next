@@ -602,6 +602,7 @@ export interface AdminSiteConnection {
   price_rounding_mode?: string
   category_markups?: Record<string, number> | null
   auto_sync_price?: boolean
+  auto_sync_cost_price?: boolean
   created_at: string
   updated_at: string
 }
@@ -1235,6 +1236,48 @@ export interface AdminResellerOperationsOverview {
     last_order_at?: string
   }>
   alerts: AdminResellerOperationsAlert[]
+}
+
+export interface AdminPlatformProfitOverview {
+  range: string
+  from: string
+  to: string
+  timezone: string
+  currency_rows: Array<{
+    currency: string
+    orders_total: number
+    paid_orders: number
+    gross_paid_amount: string
+    refunded_amount: string
+    product_cost_amount: string
+    product_cost_covered_orders: number
+    product_cost_unknown_orders: number
+    payment_fee_estimate_amount: string
+    payment_fee_unknown_orders: number
+    reseller_margin_amount: string
+    contribution_amount: string | null
+    contribution_complete: boolean
+  }>
+}
+
+export interface AdminProductProfitRanking {
+  range: string
+  from: string
+  to: string
+  timezone: string
+  limit: number
+  items: Array<{
+    product_id: number
+    sku_id: number
+    currency: string
+    orders: number
+    quantity: number
+    gross_revenue: string
+    product_cost: string
+    gross_profit: string | null
+    unknown_cost_lines: number
+    profit_complete: boolean
+  }>
 }
 
 export interface AdminResellerOperationsFinance {

@@ -124,6 +124,7 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 		PriceRoundingMode:  roundingMode,
 		CategoryMarkups:    normalizeCategoryMarkups(input.CategoryMarkups),
 		AutoSyncPrice:      input.AutoSyncPrice,
+		AutoSyncCostPrice:  input.AutoSyncCostPrice,
 	}
 
 	if err := s.connRepo.Create(conn); err != nil {
@@ -146,6 +147,7 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	prevExchangeRate := conn.ExchangeRate
 	prevMarkupPercent := conn.PriceMarkupPercent
 	prevRoundingMode := conn.PriceRoundingMode
+	prevAutoSyncPrice := conn.AutoSyncPrice
 	prevCategoryMarkups := conn.CategoryMarkups
 
 	if strings.TrimSpace(input.Name) != "" {
@@ -195,6 +197,9 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	if input.AutoSyncPrice != nil {
 		conn.AutoSyncPrice = *input.AutoSyncPrice
 	}
+	if input.AutoSyncCostPrice != nil {
+		conn.AutoSyncCostPrice = *input.AutoSyncCostPrice
+	}
 
 	if err := s.connRepo.Update(conn); err != nil {
 		return nil, err
@@ -206,8 +211,9 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	priceConfigChanged := !conn.ExchangeRate.Equal(prevExchangeRate) ||
 		!conn.PriceMarkupPercent.Equal(prevMarkupPercent) ||
 		conn.PriceRoundingMode != prevRoundingMode ||
+		conn.AutoSyncPrice != prevAutoSyncPrice ||
 		!categoryMarkupsEqual(conn.CategoryMarkups, prevCategoryMarkups)
-	if priceConfigChanged && s.markupReapplier != nil {
+	if priceConfigChanged && conn.AutoSyncPrice && s.markupReapplier != nil {
 		// 保存请求里只能用本地数据重算：完整重算要拉上游全部商品和分类树，
 		// 最长可到 5 分钟，会把保存请求拖到反向代理超时、价格只改一半。
 		// 需要补齐分类 ID 的场景留给「重新应用加价」按钮。

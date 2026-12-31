@@ -43,6 +43,7 @@ const form = reactive({
   price_markup_percent: 0,
   price_rounding_mode: 'none',
   auto_sync_price: 'false',
+  auto_sync_cost_price: 'false',
 })
 const reapplyingId = ref<number | null>(null)
 
@@ -165,6 +166,7 @@ const resetForm = () => {
     price_markup_percent: 0,
     price_rounding_mode: 'none',
     auto_sync_price: 'false',
+    auto_sync_cost_price: 'false',
   })
   resetCategoryMarkups()
 }
@@ -204,6 +206,7 @@ const openEditModal = (conn: AdminSiteConnection) => {
     price_markup_percent: conn.price_markup_percent ?? 0,
     price_rounding_mode: conn.price_rounding_mode || 'none',
     auto_sync_price: conn.auto_sync_price ? 'true' : 'false',
+    auto_sync_cost_price: conn.auto_sync_cost_price ? 'true' : 'false',
   })
   resetCategoryMarkups(conn.category_markups)
   pricingSnapshot = pricingKey(buildPayload())
@@ -233,6 +236,7 @@ const buildPayload = () => {
     price_markup_percent: Number(form.price_markup_percent) || 0,
     price_rounding_mode: form.price_rounding_mode,
     auto_sync_price: form.auto_sync_price === 'true',
+    auto_sync_cost_price: form.auto_sync_cost_price === 'true',
     category_markups: buildCategoryMarkups(),
   }
 }
@@ -263,7 +267,7 @@ const buildCategoryMarkups = () => {
 // 否则只改名称/密钥也会把手动调过的售价全部覆盖。
 let pricingSnapshot = ''
 const pricingKey = (p: ReturnType<typeof buildPayload>) =>
-  JSON.stringify([p.exchange_rate, p.price_markup_percent, p.price_rounding_mode, p.category_markups])
+  JSON.stringify([p.auto_sync_price, p.exchange_rate, p.price_markup_percent, p.price_rounding_mode, p.category_markups])
 
 const handleSubmit = async () => {
   if (!validate({ ...form } as Record<string, unknown>)) return
@@ -282,7 +286,7 @@ const handleSubmit = async () => {
     // 保存时后端只按本地已知分类 ID 重算，继承父分类、分类未配置和分类 ID 还是 0 的
     // 旧映射会被跳过。这里补一次完整重算（会拉分类树），否则页面显示成功但价格没变。
     const pricingChanged = !isEditing.value || pricingKey(payload) !== pricingSnapshot
-    if (savedId && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
+    if (savedId && payload.auto_sync_price && pricingChanged && Object.keys(payload.category_markups ?? {}).length > 0) {
       try {
         const res = await adminAPI.reapplyConnectionMarkup(savedId)
         const count = (res.data?.data as { updated_products?: number } | undefined)?.updated_products ?? 0
@@ -572,6 +576,19 @@ onMounted(() => {
                   </SelectContent>
                 </Select>
                 <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.autoSyncPriceHint') }}</p>
+              </div>
+              <div>
+                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.autoSyncCostPrice') }}</label>
+                <Select v-model="form.auto_sync_cost_price">
+                  <SelectTrigger class="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="false">{{ t('admin.common.no') }}</SelectItem>
+                    <SelectItem value="true">{{ t('admin.common.yes') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.autoSyncCostPriceHint') }}</p>
               </div>
             </div>
 
