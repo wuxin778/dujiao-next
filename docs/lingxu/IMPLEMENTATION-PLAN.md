@@ -136,3 +136,20 @@ These are code-presence findings from the current repository. They are not a cla
 - Ranking now places groups with complete historical cost snapshots ahead of groups with unknown cost, so missing-cost groups cannot appear artificially high because the SQL fallback treated missing cost as zero. Gross profit remains hidden for those groups.
 - CI workflow push trigger now includes `lingxu-commerce-custom` so subsequent pushes to this development branch are eligible for the repository's existing CI checks.
 - GitHub currently reports no Actions runs and no commit status checks for the branch head. Build/test status therefore remains unverified; do not treat the branch as deploy-ready.
+
+
+## 2026-12-31 execution log: finance dashboard hardening
+
+Today's working target: make the read-only finance pages safer to inspect and prepare the branch for verifiable test deployment, without changing recharge, payment, checkout or production configuration.
+
+Completed:
+- Reviewed the product ranking aggregation against the order-item persistence model and the order creation flow. Confirmed `total_price` already reflects member/promotion/wholesale pricing adjustments and coupon discount is stored separately, so revenue uses `total_price - coupon_discount_amount` rather than subtracting the other discount snapshots a second time.
+- Confirmed the repository regression fixture exercises a child order, coupon allocation, historical SKU cost and a missing-cost product row.
+- Corrected both platform-profit and product-ranking UI currency formatters: unknown/invalid currencies are now displayed as an amount plus the raw currency label (or "currency to verify"), never silently formatted as USD.
+- Kept the reporting pages read-only and retained unknown-cost safeguards.
+- All changes committed on `lingxu-commerce-custom`.
+
+Still blocked:
+- GitHub Actions currently returns zero workflow runs and zero commit status checks for this repository/branch. The code connector exposes read-only workflow inspection and no workflow-dispatch/write action, so CI cannot be started from this session.
+- No server OS, deployment credentials, database connection or confirmed staging target is available in this task context. Do not deploy or modify production until a staging target is established.
+- Required validation remains: gofmt, go vet, go test ./..., admin tests/typecheck/build, user frontend tests/build and fullstack release build.
