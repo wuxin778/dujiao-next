@@ -41,7 +41,12 @@ const amount = (value?: string | null, currency = '') => {
   if (value == null) return '待核实'
   const number = Number(value)
   if (!Number.isFinite(number)) return '待核实'
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: /^[A-Z]{3}$/.test(currency) ? currency : 'USD', maximumFractionDigits: 2 }).format(number)
+  if (!/^[A-Z]{3}$/.test(currency)) return `${number.toFixed(2)} ${currency || '币种待核实'}`
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(number)
+  } catch {
+    return `${number.toFixed(2)} ${currency}`
+  }
 }
 
 onMounted(load)
