@@ -69,7 +69,7 @@ func (r *Store) GetProductProfitRanking(startAt, endAt time.Time, limit int) ([]
 		Joins("JOIN orders AS report_orders ON report_orders.id = CASE WHEN line_orders.parent_id IS NULL THEN line_orders.id ELSE line_orders.parent_id END AND report_orders.deleted_at IS NULL").
 		Where("oi.deleted_at IS NULL AND report_orders.parent_id IS NULL AND report_orders.paid_at >= ? AND report_orders.paid_at < ? AND report_orders.status IN ?", startAt, endAt, paidStatuses).
 		Group("oi.product_id, oi.sku_id, report_orders.currency").
-		Order("gross_profit DESC, gross_revenue DESC").
+		Order("CASE WHEN SUM(CASE WHEN oi.cost_price <= 0 OR oi.quantity <= 0 THEN 1 ELSE 0 END) = 0 THEN 0 ELSE 1 END ASC, gross_profit DESC, gross_revenue DESC").
 		Limit(limit).Scan(&rows).Error
 	if err != nil { return nil, err }
 	out := make([]resellercontract.ProductProfitRankingRow, 0, len(rows))
