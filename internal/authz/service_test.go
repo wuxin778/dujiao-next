@@ -164,7 +164,28 @@ func TestBootstrapBuiltinRoles(t *testing.T) {
 		t.Fatalf("set system admin role failed: %v", err)
 	}
 	for _, action := range []string{"GET", "PUT"} {
-		allow, err = svc.EnforceAdmin(4, "/admin/settings/google-auth", action)
+	
+	// Finance role can read profit reports; readonly auditors cannot access financial data.
+	if err := svc.SetAdminRoles(8, []string{"finance"}); err != nil {
+		t.Fatalf("set finance role failed: %v", err)
+	}
+	for _, object := range []string{"/admin/finance/profit/overview", "/admin/finance/profit/products"} {
+		allow, err = svc.EnforceAdmin(8, object, "GET")
+		if err != nil || !allow {
+			t.Fatalf("finance role should read %s, allow=%v err=%v", object, allow, err)
+		}
+	}
+	if err := svc.SetAdminRoles(9, []string{"readonly_auditor"}); err != nil {
+		t.Fatalf("set readonly auditor role failed: %v", err)
+	}
+	for _, object := range []string{"/admin/finance/profit/overview", "/admin/finance/profit/products"} {
+		allow, err = svc.EnforceAdmin(9, object, "GET")
+		if err != nil || allow {
+			t.Fatalf("readonly auditor must not read %s, allow=%v err=%v", object, allow, err)
+		}
+	}
+
+	allow, err = svc.EnforceAdmin(4, "/admin/settings/google-auth", action)
 		if err != nil {
 			t.Fatalf("enforce google auth settings %s failed: %v", action, err)
 		}
