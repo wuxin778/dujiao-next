@@ -80,7 +80,7 @@ onMounted(load)
 
       <div v-if="error" class="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{{ error }}</div>
 
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader class="pb-2"><CardTitle class="text-xs font-medium text-muted-foreground">榜单商品/SKU 数</CardTitle></CardHeader>
           <CardContent><div class="font-mono text-2xl font-semibold">{{ loading ? '—' : rows.length }}</div></CardContent>
@@ -88,6 +88,10 @@ onMounted(load)
         <Card>
           <CardHeader class="pb-2"><CardTitle class="text-xs font-medium text-muted-foreground">涉及订单数（分组累计）</CardTitle></CardHeader>
           <CardContent><div class="font-mono text-2xl font-semibold">{{ loading ? '—' : totals.orders }}</div></CardContent>
+        </Card>
+        <Card>
+          <CardHeader class="pb-2"><CardTitle class="text-xs font-medium text-muted-foreground">销售数量（分组累计）</CardTitle></CardHeader>
+          <CardContent><div class="font-mono text-2xl font-semibold">{{ loading ? '—' : totals.quantity }}</div></CardContent>
         </Card>
         <Card>
           <CardHeader class="pb-2"><CardTitle class="text-xs font-medium text-muted-foreground">成本未知商品行</CardTitle></CardHeader>
