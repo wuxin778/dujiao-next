@@ -284,7 +284,7 @@ func TestProductProfitRankingAggregatesParentChildItemsAndFlagsUnknownCost(t *te
 	}
 	if err := db.Create(&child).Error; err != nil { t.Fatalf("create child: %v", err) }
 	items := []orderdomain.OrderItem{
-		{OrderID: child.ID, ProductID: 21, SKUID: 4, TotalPrice: money.FromDecimal(decimal.RequireFromString("30")), CostPrice: money.FromDecimal(decimal.RequireFromString("8")), Quantity: 2},
+		{OrderID: child.ID, ProductID: 21, SKUID: 4, TotalPrice: money.FromDecimal(decimal.RequireFromString("30")), CouponDiscount: money.FromDecimal(decimal.RequireFromString("2")), CostPrice: money.FromDecimal(decimal.RequireFromString("8")), Quantity: 2},
 		{OrderID: child.ID, ProductID: 22, SKUID: 0, TotalPrice: money.FromDecimal(decimal.RequireFromString("20")), CostPrice: money.FromDecimal(decimal.Zero), Quantity: 1},
 	}
 	for i := range items {
@@ -296,7 +296,7 @@ func TestProductProfitRankingAggregatesParentChildItemsAndFlagsUnknownCost(t *te
 	byProduct := map[uint]resellercontract.ProductProfitRankingRow{}
 	for _, row := range rows { byProduct[row.ProductID] = row }
 	known := byProduct[21]
-	if known.Orders != 1 || known.Quantity != 2 || !known.GrossRevenue.Equal(decimal.RequireFromString("30")) || !known.ProductCost.Equal(decimal.RequireFromString("16")) || !known.GrossProfit.Equal(decimal.RequireFromString("14")) || known.UnknownCostLines != 0 {
+	if known.Orders != 1 || known.Quantity != 2 || !known.GrossRevenue.Equal(decimal.RequireFromString("28")) || !known.ProductCost.Equal(decimal.RequireFromString("16")) || !known.GrossProfit.Equal(decimal.RequireFromString("12")) || known.UnknownCostLines != 0 {
 		t.Fatalf("unexpected known product ranking row: %+v", known)
 	}
 	unknown := byProduct[22]
