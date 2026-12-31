@@ -128,3 +128,11 @@ These are code-presence findings from the current repository. They are not a cla
 - Added frontend API client and response types; route and navigation require `GET:/admin/finance/profit/products`.
 - Page is read-only and labels the metric as product gross profit, not platform net profit.
 - The page is committed on the development branch but is not deployed. Validate frontend typecheck/build and backend tests before enabling in a live admin.
+
+
+## 2026-12-31 validation hardening
+
+- Product ranking query now uses the actual persisted `order_items.coupon_discount_amount` column (the model maps `CouponDiscount` to this column). A regression fixture includes a coupon allocation and checks that sales revenue and gross profit are reduced accordingly.
+- Ranking now places groups with complete historical cost snapshots ahead of groups with unknown cost, so missing-cost groups cannot appear artificially high because the SQL fallback treated missing cost as zero. Gross profit remains hidden for those groups.
+- CI workflow push trigger now includes `lingxu-commerce-custom` so subsequent pushes to this development branch are eligible for the repository's existing CI checks.
+- GitHub currently reports no Actions runs and no commit status checks for the branch head. Build/test status therefore remains unverified; do not treat the branch as deploy-ready.
